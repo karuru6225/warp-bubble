@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ワープバブル越しの宇宙</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: 静かな観測装置。宇宙の映像が主役、UIは計器のように控えめ。
+IDEA: 宇宙船のブリッジにある観測コンソール。
+PICTURE: 画面全体が測地線レイトレースで描いたワープバブル越しの星空。
+COLOUR and TYPE: 漆黒の宇宙＋計器の淡い青白（エキゾチック物質リングの光）。Zen Kaku Gothic New。
+LAYOUT: 全画面キャンバス、右に折りたためる計器パネル、左下に速度の読み。
+*/
+:root{color-scheme:dark;--ink:#e8ecf4;--dim:#9aa3b5;--acc:#9fb8ff;--panel:rgba(8,10,16,.74);--line:rgba(160,180,230,.18)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#000;color:var(--ink);overflow:hidden;font:15px/1.5 "Zen Kaku Gothic New",system-ui,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+.title{position:fixed;left:18px;top:14px;pointer-events:none;text-shadow:0 1px 6px #000}
+.title h1{margin:0;font-size:20px;font-weight:700;letter-spacing:.02em}
+.title p{margin:2px 0 0;color:var(--dim);font-size:13px}
+.hud{position:fixed;left:18px;bottom:16px;pointer-events:none;text-shadow:0 1px 6px #000}
+.hud .v{font-size:44px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.hud .v small{font-size:18px;color:var(--dim);margin-left:4px}
+.hud .note{color:var(--acc);font-size:13px;margin-top:4px;min-height:1.4em}
+.hud .obs{font-size:13px;max-width:520px;margin-top:6px;color:#dfe5f1}.hud .obs.warn{color:#ffb38a}
+.hud .st{color:var(--dim);font-size:12px}
+.panel{position:fixed;right:12px;top:12px;bottom:12px;width:300px;background:var(--panel);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:12px;padding:14px 16px;overflow-y:auto;transition:transform .25s}
+.panel.hide{transform:translateX(calc(100% + 20px))}
+.toggle{position:fixed;right:12px;top:12px;z-index:2;display:none}
+.panel.hide~.toggle{display:block}
+h2{font-size:13px;font-weight:500;color:var(--dim);margin:16px 0 6px}
+h2:first-child{margin-top:0}
+.row{display:grid;grid-template-columns:1fr auto;gap:2px 8px;align-items:center;margin:8px 0}
+.row label{font-size:14px}
+.row output{font-variant-numeric:tabular-nums;color:var(--acc);font-size:14px;white-space:nowrap}
+.row input[type=range]{grid-column:1/-1;width:100%;height:28px;accent-color:var(--acc)}
+.chk{display:flex;align-items:center;gap:10px;min-height:36px;font-size:14px;cursor:pointer}
+.chk input{width:18px;height:18px;accent-color:var(--acc)}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+button{font:inherit;font-size:13px;color:var(--ink);background:rgba(160,180,230,.08);border:1px solid var(--line);border-radius:8px;min-height:40px;padding:6px 8px;cursor:pointer}
+button:hover{background:rgba(160,180,230,.16)}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button small{color:var(--dim);font-size:11.5px}
+button.on{border-color:var(--acc);color:var(--acc)}
+.wide{grid-column:1/-1}
+.help{font-size:12.5px;color:var(--dim);margin:8px 0 0}
+details{margin-top:14px;font-size:13px;color:#c9cfdb}
+summary{cursor:pointer;color:var(--ink);font-size:14px;min-height:32px}
+details p{margin:6px 0}
+.err{position:fixed;inset:0;display:grid;place-items:center;padding:24px;text-align:center;background:#000;color:var(--ink);font-size:15px}
+.err[hidden]{display:none}
+@media(max-width:700px){
+ .panel{top:auto;left:8px;right:8px;bottom:8px;width:auto;max-height:46vh}
+ .panel.hide{transform:translateY(calc(100% + 20px))}
+ .toggle{top:auto;bottom:8px}
+ .hud{bottom:auto;top:64px}
+ .hud .v{font-size:30px}
+}
+@media(prefers-reduced-motion:reduce){.panel{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="ワープバブル越しの星空のリアルタイム描画"></canvas>
+<div class="title"><h1>ワープバブル越しの宇宙</h1><p>アルクビエレ計量の光線を1ピクセルずつ追跡</p></div>
+<div class="hud"><div class="v" id="vread">0.00<small>c</small></div><div class="note" id="note"></div><div class="obs" id="obs"></div><div class="st" id="stat"></div></div>
+
+<aside class="panel" id="panel">
+ <h2>旅程：出発点（ワープイン）→ 到着点（ワープアウト）</h2>
+ <div class="row"><label for="tl">時刻</label><output id="tlo"></output><input id="tl" type="range" min="0" max="1" step="0.0005" value="0"></div>
+ <div class="btns"><button id="play">一時停止</button><button id="restart">最初から</button></div>
+ <div class="row"><label for="vm">巡航速度</label><output id="vmo"></output><input id="vm" type="range" min="0.2" max="6" step="0.05" value="3"></div>
+ <div class="row"><label for="dur">旅程全体の再生時間</label><output id="duro"></output><input id="dur" type="range" min="10" max="180" step="1" value="40"></div>
+ <div class="btns" style="margin-top:6px"><button data-l="30">超短距離</button><button data-l="120">短距離</button><button data-l="600" class="on wide">長距離</button></div>
+ <p class="help"><span id="lHelp">2点間の距離は泡の半径の120倍。</span>到着後は、その視点に到着の光が届くまで時間を残しています。出発前と到着後は泡が止まっていて、時空は平坦です。加速・減速中の計量の時間変化もそのまま積分しています。</p>
+
+ <h2>視点</h2>
+ <div class="btns">
+  <button data-p="aSide">出発点：横から</button>
+  <button data-p="aSee">出発点：見送る</button>
+  <button data-p="bSide">到着点：横から</button>
+  <button data-p="bSee">到着点：迎える</button>
+  <button data-p="bridge">船内：ブリッジ前方</button>
+  <button data-p="rear">船内：後方カメラ</button>
+  <button data-p="chase">船の外：並走</button>
+  <button data-p="far">遠くから全体を</button>
+ </div>
+ <p class="help" id="obsHelp"></p>
+ <label class="chk" id="trackRow"><input type="checkbox" id="track" checked>船の見かけの姿を目で追う（軌道カメラ時）</label>
+ <div class="btns" style="margin-top:6px"><button id="mode" class="wide"></button></div>
+ <div class="row"><label for="fov">視野角</label><output id="fovo"></output><input id="fov" type="range" min="15" max="120" step="1" value="60"></div>
+ <p class="help" id="help"></p>
+
+ <h2>背景（歪みを見る手がかり）</h2>
+ <div class="btns"><button data-bg="0">星空のみ</button><button data-bg="1" class="on">星空＋目盛り</button><button data-bg="2" class="wide">チェッカー天球（形だけを見る）</button></div>
+ <p class="help">目盛りは15°ごと。赤い線が進行方向に直角な大円、緑の点が進行方向、赤い点がその反対です。</p>
+
+ <h2>表示</h2>
+ <div class="row"><label for="sig">泡の壁の鋭さ σ</label><output id="sigo"></output><input id="sig" type="range" min="1.5" max="10" step="0.1" value="3"></div>
+ <label class="chk"><input type="checkbox" id="dop" checked>ドップラー効果（色と明るさ）</label>
+ <label class="chk"><input type="checkbox" id="wall">泡の壁をうっすら可視化</label>
+ <label class="chk"><input type="checkbox" id="ship" checked>船を表示</label>
+ <label class="chk"><input type="checkbox" id="plan" checked>出発地と目的地の惑星</label>
+
+ <h2>カメラの露出と画質</h2>
+ <label class="chk"><input type="checkbox" id="ae" checked>自動露出（目の明順応のように）</label>
+ <div class="row"><label for="ev">露出補正</label><output id="evo"></output><input id="ev" type="range" min="-6" max="8" step="0.1" value="0"></div>
+ <div class="row"><label for="bl">ブルーム</label><output id="blo"></output><input id="bl" type="range" min="0" max="0.6" step="0.01" value="0.18"></div>
+ <div class="row"><label for="rs">解像度</label><output id="rso"></output><input id="rs" type="range" min="0.3" max="1" step="0.05" value="0.75"></div>
+
+ <details>
+  <summary>見え方のしくみ</summary>
+  <p>各ピクセルからカメラに届く光を逆向きにたどり、アルクビエレ計量の測地線をハミルトン形式＋RK4で数値積分しています。泡は出発点で止まった状態から加速し、巡航・減速して到着点で止まります。この時間変化（泡の位置と速度、加速度）も計量に入れたまま積分しているので、光が泡を通り抜けたのが「いつ」だったかで見え方が変わります。</p>
+  <p>出発点・到着点・遠くの観測者は、恒星に対して静止しています。見えている泡や船の姿は、光が届くまでの時間ぶん過去のものです。船内の観測者は泡と一緒に動き、泡の中は平坦なので局所的には静止しています。「並走」の視点は泡の外にいるので、泡の速度が光速を超えると成り立たなくなります。</p>
+  <p>色と明るさは、星を黒体放射として温度を g 倍にずらして計算しています（g は振動数比）。輝線星雲は Hα・Hβ・[OIII] の波長そのものをずらし、宇宙背景放射（2.7 K）も入れています。</p>
+  <p>超光速で近づいてくる船は、光より先に来るので、到着点の観測者にはぎりぎりまで見えません（出発点に停まっていたころの姿が遠くに見えているだけ）。減速して光速を下回ると、その付近に像が2つ対になって現れ、片方は来た方向へ戻っていくように見えます。</p>
+  <p>露出は自動（目の明順応に相当）。前方の青方偏移で明るくなりすぎるのを抑えています。</p>
+  <p>簡略化：船体は太陽の方向から直接照らしています。点光源の星はレンズ効果で弧状に引き伸ばされます。泡が静止した観測者を飲み込んだときに引きずられる効果は無視しています。</p>
+ </details>
+</aside>
+<button class="toggle" id="show" aria-label="パネルを開く">計器パネル</button>
+<div class="err" id="err" hidden></div>
+
+<script id="fs-scene" type="x-shader">#version 300 es
+precision highp float;precision highp int;
+out vec4 o;
+uniform vec2 uRes,uJit;uniform vec3 uCam;uniform mat3 uRot;uniform float uTan;
+uniform float uR,uSig,uDop,uShip,uPlan,uWall,uTime,uPix,uT,uT1,uTa,uTc,uVm,uL;
+uniform float uBg,uObsB;uniform vec4 uPA,uPB;uniform vec3 uSun;uniform sampler2D uPl;
+#define SUNS 6000.0
+#define SR 0.0075
+#define PI 3.14159265
+vec3 GN,GC,GE;
+vec4 planck(float T){float u=clamp(log2(max(T,1.))/23.2535,0.,1.);vec4 c=texture(uPl,vec2((u*1023.+.5)/1024.,.5));float Y=c.a<-30.?0.:exp2(c.a*3.321928);return vec4(c.rgb*Y,Y);}
+uvec3 pcg3(uvec3 v){v=v*1664525u+1013904223u;v.x+=v.y*v.z;v.y+=v.z*v.x;v.z+=v.x*v.y;v^=v>>16u;v.x+=v.y*v.z;v.y+=v.z*v.x;v.z+=v.x*v.y;return v;}
+vec3 h33(vec3 p){return vec3(pcg3(uvec3(ivec3(floor(p))+ivec3(65536))))*(1./4294967295.);}
+float h13(vec3 p){return h33(p).x;}
+float vn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+ return mix(mix(mix(h13(i),h13(i+vec3(1,0,0)),f.x),mix(h13(i+vec3(0,1,0)),h13(i+vec3(1,1,0)),f.x),f.y),
+ mix(mix(h13(i+vec3(0,0,1)),h13(i+vec3(1,0,1)),f.x),mix(h13(i+vec3(0,1,1)),h13(i+vec3(1,1,1)),f.x),f.y),f.z);}
+float fbm(vec3 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+vec3(1.7,9.2,3.1);a*=.5;}return s;}
+float gl3(float x,float m,float a,float b){float t=(x-m)/(x<m?a:b);return exp(-.5*t*t);}
+vec3 lineRGB(float l){vec3 X=vec3(1.056*gl3(l,599.8,37.9,31.)+.362*gl3(l,442.,16.,26.7)-.065*gl3(l,501.1,20.4,26.2),
+ .821*gl3(l,568.8,46.9,40.5)+.286*gl3(l,530.9,16.3,31.1),1.217*gl3(l,437.,11.8,36.)+.681*gl3(l,459.,26.,13.8));
+ return max(mat3(3.2406,-.9689,.0557,-1.5372,1.8758,-.204,-.4986,.0415,1.057)*X,0.);}
+vec3 galaxy(vec3 d,float g,out float mw){
+ float lat=asin(clamp(dot(d,GN),-1.,1.));float dc=acos(clamp(dot(d,GC),-1.,1.));float lon=atan(dot(d,GE),dot(d,GC));
+ float n1=fbm(d*3.5),n2=fbm(d*9.+4.);
+ float band=exp(-lat*lat/.022),thick=exp(-lat*lat/.12),bul=exp(-dc*dc/.16)*exp(-lat*lat/.05);
+ float arm=.55+.45*cos(lon*.5);
+ float dust=smoothstep(.42,.7,fbm(d*6.+11.)+.15*n2)*exp(-lat*lat/.006);
+ float I=(band*(.25+1.2*n1*n1)*arm*.035+thick*.003*(.5+n2)+bul*.09*(.6+.6*n2))*(1.-.9*dust);
+ mw=.5+1.5*band*arm+bul;
+ float T=mix(7000.,4200.,clamp(bul*1.5+dust*.3,0.,1.));
+ return I/planck(T).w*planck(T*g).rgb;}
+vec3 fdir(float f,vec2 u){return f<.5?vec3(1,u):f<1.5?vec3(-1,u):f<2.5?vec3(u.x,1,u.y):f<3.5?vec3(u.x,-1,u.y):f<4.5?vec3(u,1):vec3(u,-1);}
+vec3 stars(vec3 d,float N,float dens,float fl,float id,float g,float mw){
+ vec3 a=abs(d);float f;vec2 uv;
+ if(a.x>=a.y&&a.x>=a.z){f=d.x>0.?0.:1.;uv=d.yz/a.x;}else if(a.y>=a.z){f=d.y>0.?2.:3.;uv=d.xz/a.y;}else{f=d.z>0.?4.:5.;uv=d.xy/a.z;}
+ vec2 c=floor((uv*.5+.5)*N);vec3 col=vec3(0);float w=uPix*.7;
+ for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+  vec2 cc=c+vec2(i,j);vec3 h=h33(vec3(cc,f+id*8.));
+  if(h.z>dens*clamp(mw,.35,1.8))continue;
+  vec3 sd=normalize(fdir(f,(cc+.1+.8*h.xy)/N*2.-1.));vec3 dd=d-sd;float a2=dot(dd,dd);
+  if(a2>16.*w*w)continue;
+  vec3 k=h33(vec3(cc.yx*1.31+5.,f*7.+id*3.+1.));
+  float T=k.z>.96?12000.+25000.*k.y:3200.+8000.*pow(k.y,1.4);
+  float F=fl*pow(k.x,5.);
+  col+=F/planck(T).w*planck(T*g).rgb*exp(-a2/(w*w));}
+ return col;}
+vec3 nebula(vec3 d,float g){
+ float a1=acos(clamp(dot(d,normalize(vec3(.55,.2,.81))),-1.,1.)),a2=acos(clamp(dot(d,normalize(vec3(.8,.45,-.4))),-1.,1.));
+ float m1=exp(-a1*a1/.03),m2=exp(-a2*a2/.012);
+ if(m1+m2<1e-3)return vec3(0);
+ float f1=m1*pow(fbm(d*14.+2.),3.)*3.,f2=m2*pow(fbm(d*22.+7.),3.)*3.;
+ float g4=g*g*g*g;
+ return g4*((f1+f2)*.25*(lineRGB(656.3/g)+.35*lineRGB(486.1/g))+f2*.3*lineRGB(500.7/g));}
+vec3 grid(vec3 d,bool chk){
+ float th=acos(clamp(d.x,-1.,1.)),ph=atan(d.z,d.y),st=sin(th),S=PI/12.;
+ float w=uPix*1.3,dt=abs(th-S*floor(th/S+.5)),dp=st*abs(ph-S*floor(ph/S+.5));
+ float l=max(smoothstep(w,0.,dt),smoothstep(w,0.,dp)*step(.05,st));
+ float eq=smoothstep(w*1.6,0.,abs(th-PI*.5));
+ vec3 c=vec3(0);
+ if(chk){float k=mod(floor(th/S)+floor((ph+PI)/S),2.);
+  c=mix(mix(vec3(.05,.03,.012),vec3(.012,.025,.06),k),mix(vec3(.16,.09,.03),vec3(.035,.07,.17),k),smoothstep(PI*.5,0.,th));}
+ c+=l*vec3(.18,.2,.24)+eq*vec3(.35,.12,.06);
+ c+=smoothstep(.06,.04,th)*vec3(.05,.25,.1)+smoothstep(.06,.04,PI-th)*vec3(.3,.05,.05);
+ return c*(chk?.45:.6);}
+vec3 sky(vec3 d,float g){
+ if(uBg>1.5)return grid(d,true);
+ float mw;vec3 c=galaxy(d,g,mw);
+ if(uBg>.5)c+=grid(d,false);
+ c+=stars(d,22.,.4,8.,0.,g,mw);c+=stars(d,64.,.25,1.4,1.,g,mw);c+=stars(d,180.,.14,.35,2.,g,mw);c+=stars(d,420.,.07,.1,3.,g,mw);
+ c+=nebula(d,g);
+ c+=SUNS*planck(2.725*g).rgb;
+ float sa=length(d-uSun);if(sa<SR){float x=sa/SR;c+=SUNS*(1.-.6*(1.-sqrt(1.-x*x)))*planck(5772.*g).rgb;}
+ return c;}
+vec3 dopT(float T,float g){return planck(T*g).rgb/max(planck(T).rgb,vec3(1e-7));}
+/* ---------- planet (rest frame of the stars) ---------- */
+vec3 planet(vec3 N,vec3 dir,float g,float ty){
+ vec3 L=uSun,V=-dir;float an=uTime*.015;
+ vec3 P=vec3(cos(an)*N.x-sin(an)*N.z,N.y,sin(an)*N.x+cos(an)*N.z);
+ float h=fbm(P*2.2)+.45*fbm(P*6.5+3.)-.2;float land=smoothstep(.5,.53,h);
+ float ice=smoothstep(.78,.86,abs(P.y)+.12*fbm(P*8.));
+ float dry=smoothstep(.45,.65,fbm(P*3.+9.));
+ vec3 alb=mix(vec3(.012,.04,.09),mix(vec3(.05,.11,.035),vec3(.32,.24,.13),dry),land);alb=mix(alb,vec3(.75,.78,.8),ice);
+ float cl=smoothstep(.45,.78,fbm(P*4.5+vec3(uTime*.01,0,0)))*.85;
+ vec3 atc=vec3(.25,.45,1.);
+ if(ty>.5){land=1.;float hh=fbm(P*2.5)+.5*fbm(P*7.+3.);
+  alb=mix(vec3(.3,.13,.065),vec3(.55,.36,.2),smoothstep(.4,.85,hh));alb=mix(alb,vec3(.1,.07,.06),smoothstep(.6,.7,fbm(P*5.+1.))*.7);
+  alb=mix(alb,vec3(.8,.75,.72),smoothstep(.86,.92,abs(P.y)+.08*fbm(P*9.)));cl*=.25;atc=vec3(1.,.6,.4);}
+ alb=mix(alb,vec3(.85),cl);
+ float nl=dot(N,L),dif=max(nl,0.),term=smoothstep(-.08,.12,nl);
+ float spec=(1.-land)*(1.-cl)*pow(max(dot(reflect(-L,N),V),0.),80.)*term;
+ float rim=pow(1.-max(dot(N,V),0.),3.);
+ float Es=SUNS*PI*SR*SR;
+ vec3 rad=(alb*dif/PI+spec*.08+atc*rim*term*.1)*Es;
+ float city=(ty>.5?0.:1.)*land*(1.-ice)*smoothstep(.62,.8,fbm(P*25.))*(1.-smoothstep(-.15,.02,nl));
+ return rad*dopT(5772.,g)+vec3(1.,.6,.25)*city*.015*dopT(2700.,g);}
+/* ---------- ship (rest frame of the bubble) ---------- */
+float sdE(vec3 p,vec3 r){float k0=length(p/r),k1=length(p/(r*r));return k0*(k0-1.)/k1;}
+float smin(float a,float b,float k){float h=clamp(.5+.5*(b-a)/k,0.,1.);return mix(b,a,h)-k*h*(1.-h);}
+float ring(vec3 p,float x0,float R,vec2 hs){vec2 q=vec2(length(p.yz)-R,p.x-x0);vec2 d=abs(q)-hs;return length(max(d,0.))+min(max(d.x,d.y),0.)-.012;}
+float sdB(vec3 p,vec3 b){vec3 d=abs(p)-b;return length(max(d,0.))+min(max(d.x,max(d.y,d.z)),0.);}
+vec2 map(vec3 p){
+ float hull=sdE(p-vec3(.15,0,0),vec3(2.05,.3,.3));
+ hull=smin(hull,sdE(p-vec3(1.15,.17,0),vec3(.6,.15,.17)),.08);
+ vec3 e=p-vec3(-1.7,0,0);float eng=max(length(e.yz)-.36,abs(e.x)-.32);hull=smin(hull,eng,.12);
+ hull=max(hull,-max(length(e.yz)-.27,e.x+.2));
+ float rr=min(ring(p,.55,1.55,vec2(.045,.15)),ring(p,-.85,1.55,vec2(.045,.15)));
+ float an=atan(p.z,p.y)+.7854,sec=1.5707963,a=mod(an+sec*.5,sec)-sec*.5,rd=length(p.yz);vec2 qq=rd*vec2(cos(a),sin(a));
+ float st=min(sdB(vec3(p.x-.55,qq.x-.95,qq.y),vec3(.035,.62,.022)),sdB(vec3(p.x+.85,qq.x-.95,qq.y),vec3(.035,.62,.022)));
+ vec2 r=vec2(hull,1.);if(rr<r.x)r=vec2(rr,2.);if(st<r.x)r=vec2(st,3.);return r;}
+vec3 nrm(vec3 p){vec2 k=vec2(1,-1)*.0015;return normalize(k.xyy*map(p+k.xyy).x+k.yyx*map(p+k.yyx).x+k.yxy*map(p+k.yxy).x+k.xxx*map(p+k.xxx).x);}
+float shadow(vec3 p,vec3 L){float r=1.,s=.01;for(int i=0;i<32;i++){float h=map(p+L*s).x;r=min(r,12.*h/s);s+=clamp(h,.01,.25);if(r<.001||s>5.)break;}return clamp(r,0.,1.);}
+float ao(vec3 p,vec3 n){float o=0.,w=1.;for(int i=1;i<=5;i++){float d=.04*float(i);o+=w*(d-map(p+n*d).x);w*=.6;}return clamp(1.-3.*o,0.,1.);}
+vec3 shipShade(vec3 p,vec3 dir,float m,float g,float vg){
+ vec3 n=nrm(p),V=-dir,L=uSun;
+ vec3 alb;float rough,metal;vec3 em=vec3(0);
+ float glow=.2+3.*clamp(vg/1.5,0.,1.);
+ if(m<1.5){
+  vec2 pu=vec2(p.x*3.,atan(p.z,p.y)*1.6);float hv=h13(vec3(floor(pu),3.));
+  float ln=smoothstep(0.,.02,max(abs(fract(pu.x)-.5),abs(fract(pu.y)-.5))-.475);
+  alb=mix(vec3(.62,.63,.66)*(.82+.3*hv),vec3(.12),ln);rough=.28+.2*hv;metal=.85;
+  if(p.x>.75&&p.y>.2){alb=vec3(.02);rough=.06;metal=0.;}
+  if(abs(p.y)<.045&&abs(p.z)>.18&&fract(p.x*7.)<.35&&p.x>-1.2&&p.x<1.5)em=vec3(1.,.75,.45)*1.2;
+  if(p.x<-1.9&&length(p.yz)<.28)em=vec3(.4,.6,1.)*glow*.9;
+ }else if(m<2.5){alb=vec3(.08,.085,.1);rough=.3;metal=.9;
+  if(length(p.yz)<1.52)em=vec3(.35,.5,1.)*glow*(.65+.35*sin(atan(p.z,p.y)*48.));
+ }else{alb=vec3(.3);rough=.5;metal=.6;}
+ float nl=max(dot(n,L),0.),sh=nl>0.?shadow(p+n*.004,L):0.;
+ vec3 H=normalize(L+V);float nh=max(dot(n,H),0.),nv=max(dot(n,V),1e-3);
+ float a2=pow(rough,4.),D=a2/(PI*pow(nh*nh*(a2-1.)+1.,2.));
+ vec3 F0=mix(vec3(.04),alb,metal),F=F0+(1.-F0)*pow(1.-max(dot(H,V),0.),5.);
+ float k=pow(rough+1.,2.)/8.,G=nl/(nl*(1.-k)+k)*nv/(nv*(1.-k)+k);
+ vec3 spec=D*F*G/(4.*nl*nv+1e-4),diff=(1.-F)*(1.-metal)*alb/PI;
+ float Es=SUNS*PI*SR*SR;vec3 c=(diff+spec)*nl*sh*Es;
+ vec2 yz=length(p.yz)>1e-3?normalize(p.yz):vec2(1,0);
+ for(int i=0;i<2;i++){vec3 rp=vec3(i==0?.55:-.85,1.55*yz);vec3 tr=rp-p;float dr=length(tr);
+  c+=alb*(1.-metal*.5)*vec3(.35,.5,1.)*glow*.05*max(dot(n,tr/dr),0.)/(dr*dr+.05);}
+ float oc=ao(p,n),mw;vec3 env=galaxy(reflect(-V,n),1.,mw)+vec3(.003,.004,.006);
+ c+=(F*env*1.5+alb*(1.-metal)*.004)*oc+em;
+ return c*dopT(5772.,g);}
+/* ---------- Alcubierre geodesics, time-dependent bubble trajectory, star rest frame ---------- */
+vec3 traj(float t){
+ float a=t-uT1;if(a<=0.)return vec3(0);
+ if(a<uTa){float u=a/uTa;return vec3(uVm*uTa*(u*u*u-.5*u*u*u*u),uVm*u*u*(3.-2.*u),uVm*6.*u*(1.-u)/uTa);}
+ a-=uTa;if(a<uTc)return vec3(uVm*uTa*.5+uVm*a,uVm,0.);
+ a-=uTc;if(a<uTa){float u=a/uTa;return vec3(uVm*uTa*.5+uVm*uTc+uVm*uTa*(u-(u*u*u-.5*u*u*u*u)),uVm*(1.-u*u*(3.-2.*u)),-uVm*6.*u*(1.-u)/uTa);}
+ return vec3(uL,0,0);}
+float fR(float r){return (tanh(clamp(uSig*(r+uR),-15.,15.))-tanh(clamp(uSig*(r-uR),-15.,15.)))/(2.*tanh(uSig*uR));}
+void der(vec3 x,float t,vec3 q,float qt,out vec3 dx,out float dt,out vec3 dq,out float dw,out float df){
+ vec3 tr=traj(t),rel=x-vec3(tr.x,0,0);float r=length(rel),kk=1./(2.*tanh(uSig*uR));
+ float a=tanh(clamp(uSig*(r+uR),-15.,15.)),b=tanh(clamp(uSig*(r-uR),-15.,15.)),f=(a-b)*kk;df=uSig*(b*b-a*a)*kk;
+ float A=qt+tr.y*f*q.x;vec3 nr=rel/max(r,1e-4);
+ dx=vec3(-A*tr.y*f+q.x,q.y,q.z);dt=-A;dq=A*q.x*tr.y*df*nr;dw=A*q.x*(tr.z*f-tr.y*tr.y*df*nr.x);}
+float gD(float x){return uDop>.5?clamp(x,1e-4,1e5):1.;}
+float hitS(vec3 o,vec3 n,vec4 s){vec3 X=o-s.xyz;float b=dot(X,n),c=dot(X,X)-s.w*s.w,d=b*b-c;if(b>0.||d<0.)return 1e30;return -b-sqrt(d);}
+vec3 halo(vec3 o,vec3 n,float smax,vec4 s,vec3 ac,float g){vec3 X=o-s.xyz;float sc=-dot(X,n);if(sc<0.||sc>smax)return vec3(0);
+ vec3 cp=X+n*sc;float dm=length(cp);if(dm<=s.w||dm>s.w*1.06)return vec3(0);float hh=(dm-s.w)/(s.w*.06);
+ return ac*.05*SUNS*PI*SR*SR*exp(-hh*4.)*smoothstep(-.25,.3,dot(cp/dm,uSun))*dopT(5772.,g);}
+void main(){
+ GN=normalize(vec3(.22,.78,.58));vec3 gc=vec3(1,-.15,.35);GC=normalize(gc-GN*dot(gc,GN));GE=cross(GN,GC);
+ vec2 uv=(gl_FragCoord.xy+uJit-.5*uRes)/(.5*uRes.y);
+ vec3 rd=normalize(uRot*vec3(uv*uTan,1.));
+ vec3 x=uCam,q=rd;float t=uT,K=1.,gO=1.;
+ if(uObsB>1e-4){float b=uObsB,ga=1./sqrt(1.-b*b),den=1.-b*rd.x;q=normalize(vec3((rd.x-b)/den,rd.yz/(ga*den)));gO=1./(ga*den);}
+ float Rin=uR-4./uSig,Rout=uR+4./uSig;
+ vec3 tr=traj(t);float qt=1.-tr.y*fR(length(x-vec3(tr.x,0,0)))*q.x;
+ vec3 col=vec3(0),glow=vec3(0);bool done=false;
+ for(int i=0;i<800;i++){
+  tr=traj(t);vec3 rel=x-vec3(tr.x,0,0);float d=length(rel);
+  if(d>Rout+.02){
+   vec3 n=normalize(q);float g=gD(gO/(qt*K));
+   vec3 xs=x-vec3(clamp(x.x,0.,tr.x),0,0);
+   bool esc=length(xs)>Rout+.02&&dot(n,xs)>=0.;float tau=0.;
+   if(!esc){if(t<=uT1){tau=hitS(x,n,vec4(tr.x,0,0,Rout+.01));if(tau>1e29)esc=true;}else tau=max((d-Rout)/(1.+uVm),.004);}
+   float smax=esc?1e30:tau;
+   if(uPlan>.5){float sa=hitS(x,n,uPA),sb=hitS(x,n,uPB);
+    if(min(sa,sb)<smax){col=sa<sb?planet(normalize(x+n*sa-uPA.xyz),n,g,0.):planet(normalize(x+n*sb-uPB.xyz),n,g,1.);done=true;break;}
+    glow+=halo(x,n,smax,uPA,vec3(.25,.45,1.),g)+halo(x,n,smax,uPB,vec3(1.,.55,.35),g);}
+   if(esc){col=sky(n,g);done=true;break;}
+   x+=n*tau;t-=tau;continue;
+  }
+  if(d<Rin){
+   vec3 n=normalize(q);float A=qt+tr.y*fR(d)*q.x;
+   float b=dot(rel,n),c=dot(rel,rel)-(Rin+.002)*(Rin+.002),tau=-b+sqrt(max(b*b-c,0.));
+   if(uShip>.5){
+    float bs=dot(rel,n),cs=dot(rel,rel)-5.6,dsc=bs*bs-cs;
+    if(dsc>0.&&-bs+sqrt(dsc)>0.){
+     float s=max(-bs-sqrt(dsc),0.),send=min(-bs+sqrt(dsc),tau);bool hit=false;vec2 h;
+     for(int k=0;k<110;k++){h=map(rel+n*s);if(h.x<.0012*(1.+s)){hit=true;break;}s+=h.x*.9;if(s>send)break;}
+     if(hit){col=shipShade(rel+n*s,n,h.y,gD(gO/(A*K)),traj(t-s).y);done=true;break;}
+    }
+   }
+   t-=tau;vec3 t2=traj(t);x=rel+n*tau+vec3(t2.x,0,0);qt=A-t2.y*fR(Rin+.002)*q.x;continue;
+  }
+  vec3 x1,x2,x3,x4,q1,q2,q3,q4;float t1,t2,t3,t4,w1,w2,w3,w4,df;
+  der(x,t,q,qt,x1,t1,q1,w1,df);
+  float h=(.12/uSig)/max(length(x1),.1*length(q));
+  der(x+.5*h*x1,t+.5*h*t1,q+.5*h*q1,qt+.5*h*w1,x2,t2,q2,w2,df);
+  der(x+.5*h*x2,t+.5*h*t2,q+.5*h*q2,qt+.5*h*w2,x3,t3,q3,w3,df);
+  der(x+h*x3,t+h*t3,q+h*q3,qt+h*w3,x4,t4,q4,w4,df);
+  x+=h/6.*(x1+2.*x2+2.*x3+x4);t+=h/6.*(t1+2.*t2+2.*t3+t4);q+=h/6.*(q1+2.*q2+2.*q3+q4);qt+=h/6.*(w1+2.*w2+2.*w3+w4);
+  if(uWall>.5)glow+=vec3(.45,.55,1.)*abs(df)*(.12/uSig)*.03*clamp(tr.y/max(uVm,.01),0.,1.);
+  float lq=length(q);if(lq>64.||lq<.015625){q/=lq;qt/=lq;K*=lq;}
+ }
+ if(!done)col=vec3(0);
+ o=vec4(max(col+glow,0.),1.);
+}
+</script>
+<script id="fs-down" type="x-shader">#version 300 es
+precision highp float;in vec2 vUv;out vec4 o;uniform sampler2D uT;uniform vec2 uTx;
+void main(){vec2 d=uTx;vec3 c=texture(uT,vUv+vec2(-d.x,-d.y)).rgb+texture(uT,vUv+vec2(d.x,-d.y)).rgb+texture(uT,vUv+vec2(-d.x,d.y)).rgb+texture(uT,vUv+vec2(d.x,d.y)).rgb;
+o=vec4(min(c*.25,vec3(6e4)),1.);}
+</script>
+<script id="fs-up" type="x-shader">#version 300 es
+precision highp float;in vec2 vUv;out vec4 o;uniform sampler2D uT;uniform vec2 uTx;
+void main(){vec2 d=uTx;vec3 c=texture(uT,vUv).rgb*4.;
+c+=(texture(uT,vUv+vec2(d.x,0)).rgb+texture(uT,vUv-vec2(d.x,0)).rgb+texture(uT,vUv+vec2(0,d.y)).rgb+texture(uT,vUv-vec2(0,d.y)).rgb)*2.;
+c+=texture(uT,vUv+d).rgb+texture(uT,vUv-d).rgb+texture(uT,vUv+vec2(d.x,-d.y)).rgb+texture(uT,vUv+vec2(-d.x,d.y)).rgb;
+o=vec4(c/16.,1.);}
+</script>
+<script id="fs-comp" type="x-shader">#version 300 es
+precision highp float;in vec2 vUv;out vec4 o;uniform sampler2D uH,uB;uniform float uEV,uBl;
+vec3 aces(vec3 x){return clamp(x*(2.51*x+.03)/(x*(2.43*x+.59)+.14),0.,1.);}
+void main(){vec3 h=texture(uH,vUv).rgb,b=texture(uB,vUv).rgb/6.;
+vec3 c=mix(h,b,uBl)*exp2(uEV);c=aces(c);
+c=mix(12.92*c,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));
+float n=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);
+o=vec4(c+(n-.5)/255.,1.);}
+</script>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const cv=$('c');
+const fail=m=>{$('err').textContent=m;$('err').hidden=false;};
+const gl=cv.getContext('webgl2',{antialias:false,alpha:false,depth:false,stencil:false,powerPreference:'high-performance'});
+if(!gl){fail('このブラウザでは WebGL2 が使えないため表示できません。');throw 0;}
+if(!gl.getExtension('EXT_color_buffer_float')&&!gl.getExtension('EXT_color_buffer_half_float')){fail('浮動小数点のレンダーターゲットに対応していないため表示できません。');throw 0;}
+const VS=`#version 300 es
+in vec2 a;out vec2 vUv;void main(){vUv=a*.5+.5;gl_Position=vec4(a,0,1);}`;
+function mk(fsId){
+ const p=gl.createProgram();
+ for(const [t,src] of [[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,$(fsId).textContent]]){
+  const s=gl.createShader(t);gl.shaderSource(s,src);gl.compileShader(s);
+  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(fsId+': '+gl.getShaderInfoLog(s));
+  gl.attachShader(p,s);}
+ gl.bindAttribLocation(p,0,'a');gl.linkProgram(p);
+ if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));
+ const u={};const n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);
+ for(let i=0;i<n;i++){const a=gl.getActiveUniform(p,i);u[a.name]=gl.getUniformLocation(p,a.name);}
+ return {p,u};}
+let S,D,U,C;
+try{S=mk('fs-scene');D=mk('fs-down');U=mk('fs-up');C=mk('fs-comp');}catch(e){fail('シェーダーの準備に失敗しました：'+e.message);throw e;}
+const vao=gl.createVertexArray();gl.bindVertexArray(vao);
+const vb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vb);
+gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+
+/* Planck LUT: rgb/Y + log10 visible luminance relative to 5800 K, log-spaced 1 K .. 1e7 K */
+function cmf(l){const g=(x,m,a,b)=>{const t=(x-m)/(x<m?a:b);return Math.exp(-.5*t*t)};
+ return [1.056*g(l,599.8,37.9,31)+.362*g(l,442,16,26.7)-.065*g(l,501.1,20.4,26.2),.821*g(l,568.8,46.9,40.5)+.286*g(l,530.9,16.3,31.1),1.217*g(l,437,11.8,36)+.681*g(l,459,26,13.8)];}
+const LAM=[];for(let l=380;l<=780;l+=5)LAM.push([l,cmf(l)]);
+function bb(T){
+ const L=LAM.map(([l])=>{const lam=l*1e-9,x=.014388/(lam*T);return -5*Math.log(lam)-(x>30?x:Math.log(Math.expm1(x)));});
+ const m=Math.max(...L);let X=0,Y=0,Z=0;
+ LAM.forEach(([,c],i)=>{const w=Math.exp(L[i]-m);X+=w*c[0];Y+=w*c[1];Z+=w*c[2];});
+ return {r:(3.2406*X-1.5372*Y-.4986*Z)/Y,g:(-.9689*X+1.8758*Y+.0415*Z)/Y,b:(.0557*X-.204*Y+1.057*Z)/Y,lY:(m+Math.log(Y))/Math.LN10};}
+const ref=bb(5800).lY,NL=1024,lut=new Float32Array(NL*4);
+for(let i=0;i<NL;i++){const c=bb(Math.pow(10,7*i/(NL-1)));lut.set([c.r,c.g,c.b,c.lY-ref],i*4);}
+const plT=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,plT);
+gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,NL,1,0,gl.RGBA,gl.FLOAT,lut);
+for(const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
+
+function target(w,h){
+ const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,w,h,0,gl.RGBA,gl.HALF_FLOAT,null);
+ for(const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
+ const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);
+ return {t,f,w,h};}
+let hdr=null,mips=[],cw=0,chh=0,acc=0,lastKey='';
+function resize(){
+ const dpr=Math.min(window.devicePixelRatio||1,2);
+ const W=Math.max(1,Math.round(innerWidth*dpr)),H=Math.max(1,Math.round(innerHeight*dpr));
+ const rs=+$('rs').value,w=Math.max(16,Math.round(W*rs)),h=Math.max(16,Math.round(H*rs));
+ if(W!==cw||H!==chh){cv.width=W;cv.height=H;cw=W;chh=H;}
+ if(hdr&&hdr.w===w&&hdr.h===h)return;
+ [hdr,...mips].forEach(o=>{if(o){gl.deleteTexture(o.t);gl.deleteFramebuffer(o.f);}});
+ hdr=target(w,h);mips=[];let mw=w,mh=h;
+ for(let i=0;i<6;i++){mw=Math.max(1,mw>>1);mh=Math.max(1,mh>>1);mips.push(target(mw,mh));}
+ acc=0;}
+
+/* ---------- journey ---------- */
+let L=600,curP='aSide';const T1=15,R=5;let TAIL=80;
+const st={ae:true,bg:1,vm:3,dur:40,sig:3,dop:true,wall:false,ship:true,plan:true,play:true,ev:1.5,bl:.18,fov:60,anchor:'A',track:true};
+let T=0;
+function plan(){let Ta=30;if(st.vm*Ta>L)Ta=L/st.vm;const Tc=(L-st.vm*Ta)/st.vm,Tend=T1+2*Ta+Tc;return {Ta,Tc,Tend,Ttot:Tend+TAIL};}
+let P=plan();
+function traj(t){
+ let a=t-T1;const {Ta,Tc}=P,V=st.vm;if(a<=0)return [0,0];
+ if(a<Ta){const u=a/Ta;return [V*Ta*(u**3-.5*u**4),V*u*u*(3-2*u)];}
+ a-=Ta;if(a<Tc)return [V*Ta*.5+V*a,V];
+ a-=Tc;if(a<Ta){const u=a/Ta;return [V*Ta*.5+V*Tc+V*Ta*(u-(u**3-.5*u**4)),V*(1-u*u*(3-2*u))];}
+ return [L,0];}
+function phase(t){const a=t-T1;if(a<=0)return '出発前（泡は静止、時空は平坦）';if(a<P.Ta)return 'ワープイン：加速中';if(a<P.Ta+P.Tc)return '巡航中';if(a<2*P.Ta+P.Tc)return '減速中';return 'ワープアウト：到着（泡は静止）';}
+
+/* ---------- camera ---------- */
+const cam={mode:'orbit',dist:38,yaw:1.75,pitch:.18,pos:[0,0,0],fy:0,fp:0};
+const ANAME={A:'出発点',B:'到着点',far:'遠方',ship:'船'};
+const presets={
+ aSide:{anchor:'A',mode:'orbit',dist:38,yaw:1.75,pitch:.18,fov:60},
+ aSee:{anchor:'A',mode:'free',pos:[-14,2.5,9],fy:-.3,fp:-.08,fov:65},
+ bSide:{anchor:'B',mode:'orbit',dist:38,yaw:1.4,pitch:.18,fov:60},
+ bSee:{anchor:'B',mode:'free',pos:[16,2.5,9],fy:Math.PI+.3,fp:-.08,fov:65},
+ bridge:{anchor:'ship',mode:'free',pos:[2.5,.12,0],fy:0,fp:0,fov:90},
+ rear:{anchor:'ship',mode:'free',pos:[-2.75,.55,0],fy:Math.PI,fp:-.05,fov:90},
+ chase:{anchor:'ship',mode:'orbit',dist:10.5,yaw:2.5,pitch:.25,fov:70},
+ far:{anchor:'far',mode:'orbit',dist:200,yaw:1.5,pitch:.2,fov:50}};
+function applyPreset(k){const p=presets[k];st.anchor=p.anchor;cam.mode=p.mode;curP=k;
+ if(k==='far')p.dist=L<200?Math.max(45,L*1.3):200;
+ if(p.mode==='orbit'){cam.dist=p.dist;cam.yaw=p.yaw;cam.pitch=p.pitch;}else{cam.pos=[...p.pos];cam.fy=p.fy;cam.fp=p.fp;}
+ const an=p.anchor==='A'?0:p.anchor==='B'?L:p.anchor==='far'?L/2:L,dB=Math.hypot(an-L,(p.dist||0)+(p.pos?Math.hypot(...p.pos):0));
+ const fr=T/P.Ttot;TAIL=Math.max(70,dB+50);P=plan();T=fr*P.Ttot;
+ setFov(p.fov);if(p.anchor!=='ship')$('track').checked=st.track=true;
+ document.querySelectorAll('[data-p]').forEach(b=>b.classList.toggle('on',b.dataset.p===k));
+ modeLabel();}
+const dirOf=(y,p)=>[Math.cos(p)*Math.cos(y),Math.sin(p),Math.cos(p)*Math.sin(y)];
+const norm=a=>{const l=Math.hypot(...a)||1;return a.map(x=>x/l)};
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const add=(a,b)=>a.map((x,i)=>x+b[i]),sub=(a,b)=>a.map((x,i)=>x-b[i]);
+function anchorPos(xs){return st.anchor==='A'?[0,0,0]:st.anchor==='B'?[L,0,0]:st.anchor==='far'?[L/2,0,0]:[xs,0,0];}
+let trackX=0;
+function camBasis(xs){
+ const an=anchorPos(xs);let pos,fw;
+ if(cam.mode==='orbit'){const o=dirOf(cam.yaw,cam.pitch);pos=add(an,o.map(x=>x*cam.dist));
+  const tg=(st.track&&st.anchor!=='ship')?[trackX,0,0]:an;fw=norm(sub(tg,pos));}
+ else{pos=add(an,cam.pos);fw=dirOf(cam.fy,cam.fp);}
+ const rt=norm(cross(fw,[0,1,0])),up=cross(rt,fw);
+ return {pos,m:[...rt,...up,...fw]};}
+function modeLabel(){
+ $('mode').textContent=cam.mode==='orbit'?'カメラ：軌道（基準点の周りを回る）':'カメラ：自由視点（WASD・QEで移動）';
+ $('help').textContent=cam.mode==='orbit'?'ドラッグで回転、ホイール／ピンチで距離を変えます。':'ドラッグで見回し、W/A/S/D で前後左右、Q/E で上下、Shift で速く。ホイールで視野角。';
+ $('trackRow').hidden=st.anchor==='ship';
+ $('obsHelp').textContent=st.anchor==='ship'?'観測者は泡と一緒に動きます（泡の中なら速度に関係なく成り立ちます）。':`観測者は${ANAME[st.anchor]}の近くで、恒星に対して静止しています。`;}
+$('mode').onclick=()=>{
+ if(cam.mode==='orbit'){const o=dirOf(cam.yaw,cam.pitch);cam.pos=o.map(x=>x*cam.dist);cam.fy=cam.yaw+Math.PI;cam.fp=-cam.pitch;cam.mode='free';}
+ else{const p=cam.pos,d=Math.hypot(...p)||1;cam.mode='orbit';cam.dist=Math.min(Math.max(d,3),1500);cam.yaw=Math.atan2(p[2],p[0]);cam.pitch=Math.asin(Math.max(-1,Math.min(1,p[1]/d)));}
+ modeLabel();};
+document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>applyPreset(b.dataset.p));
+document.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{L=+b.dataset.l;
+ document.querySelectorAll('[data-l]').forEach(x=>x.classList.toggle('on',x===b));
+ $('lHelp').textContent=`2点間の距離は泡の半径の${L/R}倍${L<=30?'（泡の直径の3倍ほど。巡航せずに加速してすぐ減速）':L<=120?'（加速と減速の間に短い巡航）':''}。`;
+ const k=curP;applyPreset(k);});
+
+/* ---------- controls ---------- */
+const fmt={vm:x=>x.toFixed(2)+' c',dur:x=>Math.round(x)+' 秒',sig:x=>x.toFixed(1),ev:x=>(x>=0?'+':'')+x.toFixed(1)+' EV',bl:x=>x.toFixed(2),rs:x=>Math.round(x*100)+'%',fov:x=>Math.round(x)+'°'};
+function bindRange(id,key){const el=$(id),out=$(id+'o');
+ const upd=()=>{const x=+el.value;if(key)st[key]=x;out.textContent=fmt[id](x);if(id==='rs')resize();
+  if(id==='vm'){const fr=T/P.Ttot;P=plan();T=fr*P.Ttot;}};
+ el.addEventListener('input',upd);upd();}
+['vm','dur','sig','ev','bl','fov'].forEach(k=>bindRange(k,k));bindRange('rs',null);
+function setFov(x){$('fov').value=x;st.fov=x;$('fovo').textContent=fmt.fov(x);}
+for(const k of ['ae','dop','wall','ship','plan','track'])$(k).addEventListener('change',e=>st[k]=e.target.checked);
+$('play').onclick=()=>{st.play=!st.play;$('play').textContent=st.play?'一時停止':'再生';$('play').classList.toggle('on',!st.play);};
+$('restart').onclick=()=>{T=0;};
+$('tl').addEventListener('input',e=>{T=+e.target.value*P.Ttot;});
+document.querySelectorAll('[data-bg]').forEach(b=>b.onclick=()=>{st.bg=+b.dataset.bg;document.querySelectorAll('[data-bg]').forEach(x=>x.classList.toggle('on',x===b));});
+$('show').onclick=()=>$('panel').classList.remove('hide');
+const hideBtn=document.createElement('button');hideBtn.textContent='パネルを閉じる';hideBtn.style.marginTop='14px';hideBtn.style.width='100%';
+hideBtn.onclick=()=>$('panel').classList.add('hide');$('panel').appendChild(hideBtn);
+
+const ptrs=new Map();let pinch=0;
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);});
+cv.addEventListener('pointerup',e=>{ptrs.delete(e.pointerId);pinch=0;});
+cv.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);pinch=0;});
+cv.addEventListener('pointermove',e=>{
+ if(!ptrs.has(e.pointerId))return;const [x0,y0]=ptrs.get(e.pointerId);const dx=e.clientX-x0,dy=e.clientY-y0;ptrs.set(e.pointerId,[e.clientX,e.clientY]);
+ if(ptrs.size===2){const [a,b]=[...ptrs.values()];const d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch)zoom((pinch-d)*4);pinch=d;return;}
+ const k=.0045*st.fov/70;
+ if(cam.mode==='orbit'){cam.yaw+=dx*k;cam.pitch=Math.max(-1.5,Math.min(1.5,cam.pitch+dy*k));}
+ else{cam.fy+=dx*k;cam.fp=Math.max(-1.55,Math.min(1.55,cam.fp-dy*k));}});
+function zoom(dy){if(cam.mode==='orbit')cam.dist=Math.min(1500,Math.max(3,cam.dist*Math.exp(dy*.001)));else setFov(Math.min(120,Math.max(15,st.fov+dy*.03)));}
+cv.addEventListener('wheel',e=>{e.preventDefault();zoom(e.deltaY);},{passive:false});
+const keys=new Set();
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'&&e.target.type!=='range'&&e.target.type!=='checkbox')return;keys.add(e.code);});
+addEventListener('keyup',e=>keys.delete(e.code));
+addEventListener('blur',()=>keys.clear());
+addEventListener('resize',resize);
+resize();applyPreset('aSide');
+
+/* ---------- frame ---------- */
+const halton=(i,b)=>{let f=1,r=0;while(i>0){f/=b;r+=f*(i%b);i=Math.floor(i/b);}return r;};
+const quad=()=>gl.drawArrays(gl.TRIANGLES,0,3);
+const th=x=>Math.tanh(Math.max(-15,Math.min(15,x)));
+const sunD=norm([.35,.6,.72]);
+let evS=2,last=performance.now(),fpsT=0,fpsN=0,fps=0,simT=0,aev=2,fc0=0,rb=null;
+function frame(now){
+ const dt=Math.min(.1,(now-last)/1000);last=now;
+ fpsT+=dt;fpsN++;if(fpsT>.5){fps=fpsN/fpsT;fpsT=0;fpsN=0;}
+ if(cam.mode==='free'&&keys.size){
+  const fw=dirOf(cam.fy,cam.fp),rt=norm(cross(fw,[0,1,0])),sp=(keys.has('ShiftLeft')||keys.has('ShiftRight')?20:3)*dt;
+  const mv=[0,0,0],ad=(v,s)=>{for(let i=0;i<3;i++)mv[i]+=v[i]*s;};
+  if(keys.has('KeyW'))ad(fw,sp);if(keys.has('KeyS'))ad(fw,-sp);if(keys.has('KeyD'))ad(rt,sp);if(keys.has('KeyA'))ad(rt,-sp);
+  if(keys.has('KeyE'))ad([0,1,0],sp);if(keys.has('KeyQ'))ad([0,1,0],-sp);
+  for(let i=0;i<3;i++)cam.pos[i]+=mv[i];}
+ if(st.play){T+=dt*P.Ttot/st.dur;simT+=dt;if(T>P.Ttot)T=0;$('tl').value=T/P.Ttot;}
+ const [xs,v]=traj(T);
+ $('tlo').textContent='t = '+T.toFixed(1);
+ let b=camBasis(xs);const tan=Math.tan(st.fov*Math.PI/360);
+ let roots=[];
+ if(st.anchor!=='ship'){const cp=b.pos,hf=te=>te+Math.hypot(cp[0]-traj(te)[0],cp[1],cp[2])-T;
+  let t0=-L-100,h0=hf(t0);const n=600;
+  for(let i=1;i<=n;i++){const t1=-L-100+(T+L+100)*i/n,h1=hf(t1);if(h0<0&&h1>=0||h0>0&&h1<=0){const te=t0+(t1-t0)*h0/(h0-h1);roots.push(traj(te)[0]);}t0=t1;h0=h1;}
+  if(roots.length)trackX=roots[roots.length-1];b=camBasis(xs);}
+ /* observer */
+ const rc=Math.hypot(b.pos[0]-xs,b.pos[1],b.pos[2]),fc=(th(st.sig*(rc+R))-th(st.sig*(rc-R)))/(2*th(st.sig*R));
+ let beta=0,obsTxt,warn=false;
+ if(st.anchor==='ship'){const bc=v*(1-fc);
+  if(fc>.98)obsTxt='観測者：船内。泡と一緒に移動中で、泡の中は平坦なので局所的には静止しています。';
+  else if(bc<.999){beta=bc;obsTxt=`観測者：泡の外で船と並走中（周りの恒星に対して ${bc.toFixed(2)}c で移動）。`;}
+  else{warn=true;obsTxt='この位置で船と並走するには周りの空間に対して光速以上で動く必要があり、不可能です。代わりに、恒星に対して静止した観測者のこの瞬間の像を表示しています。';}}
+ else{const dist=Math.hypot(b.pos[0]-xs,b.pos[1],b.pos[2]);
+  const pos=roots.map(x=>x<.5?'出発点':x>L-.5?'到着点':`出発点から ${x.toFixed(0)}`);
+  obsTxt=`観測者：${ANAME[st.anchor]}で恒星に対して静止。実際の船の位置は出発点から ${xs.toFixed(0)}。光が届くまで時間がかかるため、船の像は ${roots.length>1?roots.length+'つ（超光速の物体は像が対になって現れる）：':''}${pos.join('、')}に見えるはず。カメラは一番新しい像を目で追います。`;
+  if(fc>.02){obsTxt=`観測者：${ANAME[st.anchor]}で恒星に対して静止。いま泡が観測者の上を通過中（引きずられる効果は無視）。`;}}
+ $('obs').textContent=obsTxt;$('obs').classList.toggle('warn',warn);
+ $('vread').innerHTML=v.toFixed(2)+'<small>c</small>';
+ $('note').textContent=phase(T)+(v>1?' · 超光速':'');
+ const keyNow=JSON.stringify([T,st.vm,beta,st.bg,b.pos,b.m,st.sig,st.dop,st.wall,st.ship,st.plan,st.fov,hdr.w,hdr.h]);
+ if(keyNow!==lastKey){acc=0;lastKey=keyNow;}
+ $('stat').textContent=`${fps.toFixed(0)} fps · ${hdr.w}×${hdr.h}`+(acc>0&&acc<64?` · 静止中のため画質を積み上げ中 ${acc}/64`:acc>=64?' · 積み上げ完了':' · 一時停止すると高画質化');
+ if(acc<64){
+  gl.bindFramebuffer(gl.FRAMEBUFFER,hdr.f);gl.viewport(0,0,hdr.w,hdr.h);gl.useProgram(S.p);const u=S.u;
+  const jit=acc>0?[halton(acc,2)-.5,halton(acc,3)-.5]:[0,0];
+  gl.uniform2f(u.uRes,hdr.w,hdr.h);gl.uniform2f(u.uJit,jit[0],jit[1]);
+  gl.uniform3fv(u.uCam,b.pos);gl.uniformMatrix3fv(u.uRot,false,b.m);gl.uniform1f(u.uTan,tan);
+  gl.uniform1f(u.uR,R);gl.uniform1f(u.uSig,st.sig);
+  gl.uniform1f(u.uT,T);gl.uniform1f(u.uT1,T1);gl.uniform1f(u.uTa,P.Ta);gl.uniform1f(u.uTc,P.Tc);gl.uniform1f(u.uVm,st.vm);gl.uniform1f(u.uL,L);
+  gl.uniform1f(u.uDop,st.dop?1:0);gl.uniform1f(u.uShip,st.ship?1:0);gl.uniform1f(u.uPlan,st.plan?1:0);gl.uniform1f(u.uWall,st.wall?1:0);
+  gl.uniform1f(u.uTime,simT);gl.uniform1f(u.uBg,st.bg);gl.uniform1f(u.uObsB,beta);gl.uniform1f(u.uPix,2*tan/hdr.h);
+  gl.uniform4f(u.uPA,-30,-25,-90,28);gl.uniform4f(u.uPB,L+40,-20,-80,22);gl.uniform3fv(u.uSun,sunD);
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,plT);gl.uniform1i(u.uPl,0);
+  if(acc>0){gl.enable(gl.BLEND);gl.blendFunc(gl.CONSTANT_ALPHA,gl.ONE_MINUS_CONSTANT_ALPHA);gl.blendColor(0,0,0,1/(acc+1));}else gl.disable(gl.BLEND);
+  quad();gl.disable(gl.BLEND);acc++;}
+ gl.useProgram(D.p);let src=hdr;
+ for(const m of mips){gl.bindFramebuffer(gl.FRAMEBUFFER,m.f);gl.viewport(0,0,m.w,m.h);gl.bindTexture(gl.TEXTURE_2D,src.t);gl.uniform1i(D.u.uT,0);gl.uniform2f(D.u.uTx,.5/src.w,.5/src.h);quad();src=m;}
+ gl.useProgram(U.p);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
+ for(let i=mips.length-2;i>=0;i--){const m=mips[i],s=mips[i+1];gl.bindFramebuffer(gl.FRAMEBUFFER,m.f);gl.viewport(0,0,m.w,m.h);gl.bindTexture(gl.TEXTURE_2D,s.t);gl.uniform1i(U.u.uT,0);gl.uniform2f(U.u.uTx,1/s.w,1/s.h);quad();}
+ gl.disable(gl.BLEND);
+ if(st.ae&&(fc0++%12===0)){const m=mips[mips.length-1];
+  try{gl.bindFramebuffer(gl.FRAMEBUFFER,m.f);if(!rb||rb.length!==m.w*m.h*4)rb=new Float32Array(m.w*m.h*4);gl.readPixels(0,0,m.w,m.h,gl.RGBA,gl.FLOAT,rb);
+   let sl=0;for(let i=0;i<m.w*m.h;i++){const y=.2126*rb[i*4]+.7152*rb[i*4+1]+.0722*rb[i*4+2];sl+=Math.log(Math.max(y,0)+1e-4);}
+   const tg=Math.max(-12,Math.min(3,Math.log2(.045/Math.exp(sl/(m.w*m.h)))));if(isFinite(tg))aev=tg;}catch(e){st.ae=false;$('ae').checked=false;}}
+ if(st.ae)evS+=(aev-evS)*Math.min(1,dt*2.5);else evS=1.5;
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,cw,chh);gl.useProgram(C.p);
+ gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,hdr.t);gl.uniform1i(C.u.uH,0);
+ gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,mips[0].t);gl.uniform1i(C.u.uB,1);gl.activeTexture(gl.TEXTURE0);
+ gl.uniform1f(C.u.uEV,evS+st.ev);gl.uniform1f(C.u.uBl,st.bl);quad();
+ requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
