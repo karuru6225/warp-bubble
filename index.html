@@ -102,7 +102,9 @@ details p{margin:6px 0}
   <button data-p="rear">船内：後方カメラ</button>
   <button data-p="chase">船の外：並走</button>
   <button data-p="far">遠くから全体を</button>
+  <button data-p="bTele" class="wide">到着点から出発点の船を望遠で</button>
  </div>
+ <label class="chk"><input type="checkbox" id="tele">望遠：船の像に自動でズーム（静止観測者のとき）</label>
  <p class="help" id="obsHelp"></p>
  <label class="chk" id="trackRow"><input type="checkbox" id="track" checked>船の見かけの姿を目で追う（軌道カメラ時）</label>
  <div class="btns" style="margin-top:6px"><button id="mode" class="wide"></button></div>
@@ -134,6 +136,7 @@ details p{margin:6px 0}
   <p>色と明るさは、星を黒体放射として温度を g 倍にずらして計算しています（g は振動数比）。輝線星雲は Hα・Hβ・[OIII] の波長そのものをずらし、宇宙背景放射（2.7 K）も入れています。</p>
   <p>超光速で近づいてくる船は、光より先に来るので、到着点の観測者にはぎりぎりまで見えません（出発点に停まっていたころの姿が遠くに見えているだけ）。減速して光速を下回ると、その付近に像が2つ対になって現れ、片方は来た方向へ戻っていくように見えます。</p>
   <p>左上の時空図は、横が位置、縦が時間です。白とオレンジの線が船の世界線（オレンジは超光速の区間）、青・緑・黄色の曲線は、いま出発点・到着点・カメラに届いている光が出た場所と時刻を表します。曲線と世界線の交点（●）が見えている像で、「いま」の線の上の目盛りがその見かけの位置、白い丸が実際の船の位置です。交点が2つ以上あれば、像も同じ数だけ見えます。図をドラッグすると時刻を動かせます。</p>
+  <p>「望遠」をオンにすると、静止観測者のカメラが一番新しい船の像に向き、像がほどよい大きさになるまで視野角を絞ります。到着点から出発点を見ると、ワープ開始前後の船は600離れた点にしか見えないので、この機能で拡大できます。</p>
   <p>露出は自動（目の明順応に相当）。前方の青方偏移で明るくなりすぎるのを抑えています。</p>
   <p>簡略化：船体は太陽の方向から直接照らしています。点光源の星はレンズ効果で弧状に引き伸ばされます。泡が静止した観測者を飲み込んだときに引きずられる効果は無視しています。</p>
  </details>
@@ -204,7 +207,7 @@ vec3 grid(vec3 d,bool chk){
  if(chk){float k=mod(floor(th/S)+floor((ph+PI)/S),2.);
   c=mix(mix(vec3(.05,.03,.012),vec3(.012,.025,.06),k),mix(vec3(.16,.09,.03),vec3(.035,.07,.17),k),smoothstep(PI*.5,0.,th));}
  c+=l*vec3(.18,.2,.24)+eq*vec3(.35,.12,.06);
- c+=smoothstep(.06,.04,th)*vec3(.05,.25,.1)+smoothstep(.06,.04,PI-th)*vec3(.3,.05,.05);
+ float pr=max(uPix*9.,.004);c+=smoothstep(pr,pr*.65,th)*vec3(.05,.25,.1)+smoothstep(pr,pr*.65,PI-th)*vec3(.3,.05,.05);
  return c*(chk?.45:.6);}
 vec3 sky(vec3 d,float g){
  if(uBg>1.5)return grid(d,true);
@@ -434,7 +437,7 @@ function resize(){
 
 /* ---------- journey ---------- */
 let L=600,curP='aSide';const T1=15,R=5;let TAIL=80;
-const st={ae:true,bg:1,vm:3,dur:40,sig:3,dop:true,wall:false,ship:true,plan:true,play:true,ev:1.5,bl:.18,fov:60,anchor:'A',track:true};
+const st={tele:false,ae:true,bg:1,vm:3,dur:40,sig:3,dop:true,wall:false,ship:true,plan:true,play:true,ev:1.5,bl:.18,fov:60,anchor:'A',track:true};
 let T=0;
 function plan(){let Ta=30;if(st.vm*Ta>L)Ta=L/st.vm;const Tc=(L-st.vm*Ta)/st.vm,Tend=T1+2*Ta+Tc;return {Ta,Tc,Tend,Ttot:Tend+TAIL};}
 let P=plan();
@@ -457,6 +460,7 @@ const presets={
  bridge:{anchor:'ship',mode:'free',pos:[2.5,.12,0],fy:0,fp:0,fov:90},
  rear:{anchor:'ship',mode:'free',pos:[-2.75,.55,0],fy:Math.PI,fp:-.05,fov:90},
  chase:{anchor:'ship',mode:'orbit',dist:10.5,yaw:2.5,pitch:.25,fov:70},
+ bTele:{anchor:'B',mode:'orbit',dist:38,yaw:1.4,pitch:.18,fov:60,tele:true},
  far:{anchor:'far',mode:'orbit',dist:200,yaw:1.5,pitch:.2,fov:50}};
 function applyPreset(k){const p=presets[k];st.anchor=p.anchor;cam.mode=p.mode;curP=k;
  if(k==='far')p.dist=L<200?Math.max(45,L*1.3):200;
@@ -465,6 +469,7 @@ function applyPreset(k){const p=presets[k];st.anchor=p.anchor;cam.mode=p.mode;cu
  const fr=T/P.Ttot;TAIL=Math.max(70,dB+50);P=plan();T=fr*P.Ttot;
  setFov(p.fov);if(p.anchor!=='ship')$('track').checked=st.track=true;
  document.querySelectorAll('[data-p]').forEach(b=>b.classList.toggle('on',b.dataset.p===k));
+ $('tele').checked=st.tele=!!p.tele;
  modeLabel();}
 const dirOf=(y,p)=>[Math.cos(p)*Math.cos(y),Math.sin(p),Math.cos(p)*Math.sin(y)];
 const norm=a=>{const l=Math.hypot(...a)||1;return a.map(x=>x/l)};
@@ -477,6 +482,7 @@ function camBasis(xs){
  if(cam.mode==='orbit'){const o=dirOf(cam.yaw,cam.pitch);pos=add(an,o.map(x=>x*cam.dist));
   const tg=(st.track&&st.anchor!=='ship')?[trackX,0,0]:an;fw=norm(sub(tg,pos));}
  else{pos=add(an,cam.pos);fw=dirOf(cam.fy,cam.fp);}
+ if(st.tele&&st.anchor!=='ship')fw=norm(sub([trackX,0,0],pos));
  const rt=norm(cross(fw,[0,1,0])),up=cross(rt,fw);
  return {pos,m:[...rt,...up,...fw]};}
 function modeLabel(){
@@ -502,7 +508,7 @@ function bindRange(id,key){const el=$(id),out=$(id+'o');
  el.addEventListener('input',upd);upd();}
 ['vm','dur','sig','ev','bl','fov'].forEach(k=>bindRange(k,k));bindRange('rs',null);
 function setFov(x){$('fov').value=x;st.fov=x;$('fovo').textContent=fmt.fov(x);}
-for(const k of ['ae','dop','wall','ship','plan','track'])$(k).addEventListener('change',e=>st[k]=e.target.checked);
+for(const k of ['tele','ae','dop','wall','ship','plan','track'])$(k).addEventListener('change',e=>st[k]=e.target.checked);
 $('play').onclick=()=>{st.play=!st.play;$('play').textContent=st.play?'一時停止':'再生';$('play').classList.toggle('on',!st.play);};
 $('restart').onclick=()=>{T=0;};
 $('tl').addEventListener('input',e=>{T=+e.target.value*P.Ttot;});
@@ -588,7 +594,7 @@ const halton=(i,b)=>{let f=1,r=0;while(i>0){f/=b;r+=f*(i%b);i=Math.floor(i/b);}r
 const quad=()=>gl.drawArrays(gl.TRIANGLES,0,3);
 const th=x=>Math.tanh(Math.max(-15,Math.min(15,x)));
 const sunD=norm([.35,.6,.72]);
-let evS=2,last=performance.now(),fpsT=0,fpsN=0,fps=0,simT=0,aev=2,fc0=0,rb=null;
+let fovS=60,evS=2,last=performance.now(),fpsT=0,fpsN=0,fps=0,simT=0,aev=2,fc0=0,rb=null;
 function frame(now){
  const dt=Math.min(.1,(now-last)/1000);last=now;
  fpsT+=dt;fpsN++;if(fpsT>.5){fps=fpsN/fpsT;fpsT=0;fpsN=0;}
@@ -601,10 +607,14 @@ function frame(now){
  if(st.play){T+=dt*P.Ttot/st.dur;simT+=dt;$('tl').value=Math.min(1,T/P.Ttot);}
  const [xs,v]=traj(T);
  $('tlo').textContent='t = '+T.toFixed(1);
- let b=camBasis(xs);const tan=Math.tan(st.fov*Math.PI/360);
+ let b=camBasis(xs);
  let roots=[];
  if(st.anchor!=='ship'){const cp=b.pos;roots=images(cp[0],Math.hypot(cp[1],cp[2]),T).map(o=>o.x);
   if(roots.length)trackX=roots[roots.length-1];b=camBasis(xs);}
+ const teleOn=st.tele&&st.anchor!=='ship',dI=Math.hypot(b.pos[0]-trackX,b.pos[1],b.pos[2]);
+ const fT=teleOn?Math.min(st.fov,Math.max(1.2,2*Math.atan(9/Math.max(dI,1e-3))*180/Math.PI)):st.fov;
+ fovS=Math.abs(fT-fovS)<.01?fT:fovS+(fT-fovS)*Math.min(1,dt*3);
+ const tan=Math.tan(fovS*Math.PI/360);
  drawSTD(xs,st.anchor!=='ship'?b.pos:null);
  /* observer */
  const rc=Math.hypot(b.pos[0]-xs,b.pos[1],b.pos[2]),fc=(th(st.sig*(rc+R))-th(st.sig*(rc-R)))/(2*th(st.sig*R));
@@ -620,9 +630,9 @@ function frame(now){
  $('obs').textContent=obsTxt;$('obs').classList.toggle('warn',warn);
  $('vread').innerHTML=v.toFixed(2)+'<small>c</small>';
  $('note').textContent=phase(T)+(v>1?' · 超光速':'');
- const keyNow=JSON.stringify([T,st.vm,beta,st.bg,b.pos,b.m,st.sig,st.dop,st.wall,st.ship,st.plan,st.fov,hdr.w,hdr.h]);
+ const keyNow=JSON.stringify([fovS,T,st.vm,beta,st.bg,b.pos,b.m,st.sig,st.dop,st.wall,st.ship,st.plan,st.fov,hdr.w,hdr.h]);
  if(keyNow!==lastKey){acc=0;lastKey=keyNow;}
- $('stat').textContent=`${fps.toFixed(0)} fps · ${hdr.w}×${hdr.h}`+(acc>0&&acc<64?` · 静止中のため画質を積み上げ中 ${acc}/64`:acc>=64?' · 積み上げ完了':' · 一時停止すると高画質化');
+ $('stat').textContent=(teleOn?`望遠 ${fovS.toFixed(1)}° · `:'')+`${fps.toFixed(0)} fps · ${hdr.w}×${hdr.h}`+(acc>0&&acc<64?` · 静止中のため画質を積み上げ中 ${acc}/64`:acc>=64?' · 積み上げ完了':' · 一時停止すると高画質化');
  if(acc<64){
   gl.bindFramebuffer(gl.FRAMEBUFFER,hdr.f);gl.viewport(0,0,hdr.w,hdr.h);gl.useProgram(S.p);const u=S.u;
   const jit=acc>0?[halton(acc,2)-.5,halton(acc,3)-.5]:[0,0];
