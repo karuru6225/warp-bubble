@@ -974,17 +974,26 @@ function compose(w,h,withSTD){
  if(comp.width!==w||comp.height!==h){comp.width=w;comp.height=h;}
  cx.setTransform(1,0,0,1,0,0);cx.drawImage(cv,0,0,w,h);if(st.hud&&hudC.width>1)cx.drawImage(hudC,0,0,w,h);
  if(!withSTD)return comp;
- const k=Math.max(.6,Math.min(w*9/16,h)/640),LW=360,LH=250,pad=14*k,x0=24*k,y0=24*k,pw=(LW+20)*k,ph=(LH+86)*k;
+ const k=Math.max(.6,Math.min(w*9/16,h)/640),LW=360,LH=250,pad=14*k,x0=24*k,y0=24*k,pw=(LW+20)*k;
+ const FONT=`"Zen Kaku Gothic New",system-ui,sans-serif`;
+ /* legend: flow items left-to-right and wrap inside the box, so nothing spills out */
+ cx.font=`${12*k}px ${FONT}`;const items=[...LEG.map(([col,t])=>({col,t})),{t:'● 見えている像'},{t:'○ 実際の船の位置'}];
+ const inner=pw-2*pad,gap=14*k,rowH=20*k,lay=[];let lx=0,row=0;
+ items.forEach(it=>{const iw=(it.col?19*k:0)+cx.measureText(it.t).width;if(lx>0&&lx+iw>inner){row++;lx=0;}lay.push({...it,x:lx,row});lx+=iw+gap;});
+ const legTop=y0+(30+LH+16)*k,ph=(30+LH+16)*k+(row+1)*rowH+6*k-0*k;
  cx.fillStyle='rgba(8,10,16,.74)';cx.strokeStyle='rgba(160,180,230,.25)';cx.lineWidth=1*k;
  cx.beginPath();cx.roundRect(x0,y0,pw,ph,10*k);cx.fill();cx.stroke();
- cx.fillStyle='#e8ecf4';cx.font=`${14*k}px "Zen Kaku Gothic New",system-ui,sans-serif`;cx.textBaseline='middle';cx.textAlign='left';
- cx.fillText(`時空図（横：位置、縦：時間）  t = ${fmtT(T)}   v = ${lastSTD.v.toFixed(2)}c`,x0+pad,y0+pad+4*k);
+ /* title: shrink to fit the box width */
+ const ttl=`時空図（横：位置、縦：時間）  t = ${fmtT(T)}   v = ${lastSTD.v.toFixed(2)}c`;let fs=14*k;cx.font=`${fs}px ${FONT}`;
+ const tw=cx.measureText(ttl).width;if(tw>inner){fs*=inner/tw;cx.font=`${fs}px ${FONT}`;}
+ cx.fillStyle='#e8ecf4';cx.textBaseline='middle';cx.textAlign='left';cx.fillText(ttl,x0+pad,y0+pad+4*k);
  const s=k*2;if(dc.width!==Math.round(LW*s)||dc.height!==Math.round(LH*s)){dc.width=Math.round(LW*s);dc.height=Math.round(LH*s);}
  drawSTD(lastSTD.xs,lastSTD.cam,{ctx:dcx,W:LW,H:LH,s});
  cx.drawImage(dc,x0+10*k,y0+30*k,LW*k,LH*k);
- cx.font=`${12*k}px "Zen Kaku Gothic New",system-ui,sans-serif`;
- LEG.forEach(([col,t],i)=>{const lx=x0+pad+(i%3)*118*k,ly=y0+(30+LH+18)*k+Math.floor(i/3)*20*k;cx.fillStyle=col;cx.fillRect(lx,ly-1.5*k,14*k,3*k);cx.fillStyle='#c9cfdb';cx.fillText(t,lx+19*k,ly);});
- cx.fillStyle='#c9cfdb';cx.fillText('● 見えている像　○ 実際の船の位置',x0+pad+236*k,y0+(30+LH+38)*k);
+ cx.font=`${12*k}px ${FONT}`;
+ lay.forEach(it=>{const ix=x0+pad+it.x,iy=legTop+it.row*rowH;
+  if(it.col){cx.fillStyle=it.col;cx.fillRect(ix,iy-1.5*k,14*k,3*k);}
+  cx.fillStyle='#c9cfdb';cx.fillText(it.t,ix+(it.col?19*k:0),iy);});
  return comp;}
 let dlNS=null;
 try{if(window.claude&&typeof window.claude.use==='function')window.claude.use('downloads').then(n=>{dlNS=n;}).catch(()=>{});}catch(e){}
