@@ -1007,7 +1007,11 @@ function tick(dt,ex){
   if(k2!==pip.key||ex){pip.acc=0;pip.key=k2;}
   const p2=ex?ex.spp:(pip.acc<64?1:0);
   for(let ps=0;ps<p2;ps++){VU={b:PV.b,tan:PV.tan,beta:PV.beta,acc:pip.acc,w:pip.w,h:pip.h,sf:pip.size};renderPass(pip.gb,pip.hdr);pip.acc++;}
-  }
+  /* the inset keeps its own auto exposure */
+  if(st.ae&&pip.fc++%12===0){try{gl.bindFramebuffer(gl.FRAMEBUFFER,pip.hdr.f);const n=pip.w*pip.h*4;if(!pip.rb||pip.rb.length!==n)pip.rb=new Float32Array(n);
+   gl.readPixels(0,0,pip.w,pip.h,gl.RGBA,gl.FLOAT,pip.rb);let sl=0,c=0;for(let i=0;i<pip.w*pip.h;i+=3){const y=.2126*pip.rb[i*4]+.7152*pip.rb[i*4+1]+.0722*pip.rb[i*4+2];sl+=Math.log(Math.max(y,0)+1e-4);c++;}
+   const tg=Math.max(-12,Math.min(3,Math.log2(.045/Math.exp(sl/c))));if(isFinite(tg))pip.aev=tg;}catch(e){}}
+  pip.ev+=((st.ae?pip.aev:1.5)-pip.ev)*Math.min(1,dt*2.5);}
  gl.useProgram(D.p);let src=hdr;
  for(const m of mips){gl.bindFramebuffer(gl.FRAMEBUFFER,m.f);gl.viewport(0,0,m.w,m.h);gl.bindTexture(gl.TEXTURE_2D,src.t);gl.uniform1i(D.u.uT,0);gl.uniform2f(D.u.uTx,.5/src.w,.5/src.h);quad();src=m;}
  gl.useProgram(U.p);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
@@ -1022,7 +1026,7 @@ function tick(dt,ex){
  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,hdr.t);gl.uniform1i(C.u.uH,0);
  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,mips[0].t);gl.uniform1i(C.u.uB,1);gl.activeTexture(gl.TEXTURE0);
  gl.uniform1f(C.u.uEV,evS+st.ev);gl.uniform1f(C.u.uBl,st.bl);quad();
- if(PV&&pip.rect){const r=pip.rect;gl.viewport(r.x,chh-r.y-r.h,r.w,r.h);gl.bindTexture(gl.TEXTURE_2D,pip.hdr.t);gl.uniform1i(C.u.uH,0);gl.uniform1f(C.u.uEV,evS+st.ev);gl.uniform1f(C.u.uBl,0);quad();gl.viewport(0,0,cw,chh);}}
+ if(PV&&pip.rect){const r=pip.rect;gl.viewport(r.x,chh-r.y-r.h,r.w,r.h);gl.bindTexture(gl.TEXTURE_2D,pip.hdr.t);gl.uniform1i(C.u.uH,0);gl.uniform1f(C.u.uEV,pip.ev+st.ev);gl.uniform1f(C.u.uBl,0);quad();gl.viewport(0,0,cw,chh);}}
 requestAnimationFrame(frame);
 
 /* ---------- video export ---------- */
