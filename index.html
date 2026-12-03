@@ -18,8 +18,8 @@ LAYOUT: 全画面キャンバス、右に折りたためる計器パネル、左
 :root{color-scheme:dark;--ink:#e8ecf4;--dim:#9aa3b5;--acc:#9fb8ff;--panel:rgba(8,10,16,.74);--line:rgba(160,180,230,.18)}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:#000;color:var(--ink);overflow:hidden;font:15px/1.5 "Zen Kaku Gothic New",system-ui,sans-serif}
-canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
-canvas:active{cursor:grabbing}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#c:active{cursor:grabbing}
 .title{position:fixed;left:18px;top:14px;pointer-events:none;text-shadow:0 1px 6px #000}
 .title h1{margin:0;font-size:20px;font-weight:700;letter-spacing:.02em}
 .title p{margin:2px 0 0;color:var(--dim);font-size:13px}
@@ -54,7 +54,17 @@ summary{cursor:pointer;color:var(--ink);font-size:14px;min-height:32px}
 details p{margin:6px 0}
 .err{position:fixed;inset:0;display:grid;place-items:center;padding:24px;text-align:center;background:#000;color:var(--ink);font-size:15px}
 .err[hidden]{display:none}
+/* spacetime diagram overlay */
+.std{position:fixed;left:18px;top:66px;width:min(360px,calc(100vw - 36px));background:var(--panel);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:10px;padding:8px 10px 8px}
+.std[hidden]{display:none}
+.std-h{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--dim)}
+.std-h button{min-height:28px;padding:0 10px;font-size:13px}
+#stdC{display:block;width:100%;height:250px;cursor:ns-resize;touch-action:none}
+.std-l{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:#c9cfdb;margin-top:4px}
+.std-l i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:4px;border-radius:2px}
 @media(max-width:700px){
+ .std{top:60px;left:8px;width:calc(100vw - 16px)}
+ #stdC{height:190px}
  .panel{top:auto;left:8px;right:8px;bottom:8px;width:auto;max-height:46vh}
  .panel.hide{transform:translateY(calc(100% + 20px))}
  .toggle{top:auto;bottom:8px}
@@ -67,6 +77,10 @@ details p{margin:6px 0}
 <body>
 <canvas id="c" aria-label="ワープバブル越しの星空のリアルタイム描画"></canvas>
 <div class="title"><h1>ワープバブル越しの宇宙</h1><p>アルクビエレ計量の光線を1ピクセルずつ追跡</p></div>
+<div class="std" id="std"><div class="std-h"><span>時空図（横：位置、縦：時間、上ほど未来）</span><button id="stdX">閉じる</button></div>
+ <canvas id="stdC" aria-label="船の世界線と、観測者に届く光の時空図"></canvas>
+ <div class="std-l"><span><i style="background:#e8ecf4"></i>船（光速未満）</span><span><i style="background:#ff8a5c"></i>船（超光速）</span><span><i style="background:#6fa8ff"></i>出発点に届く光</span><span><i style="background:#6fdc9a"></i>到着点に届く光</span><span><i style="background:#ffd75e"></i>いまのカメラに届く光</span><span>● 見えている像</span></div>
+</div>
 <div class="hud"><div class="v" id="vread">0.00<small>c</small></div><div class="note" id="note"></div><div class="obs" id="obs"></div><div class="st" id="stat"></div></div>
 
 <aside class="panel" id="panel">
@@ -101,6 +115,7 @@ details p{margin:6px 0}
 
  <h2>表示</h2>
  <div class="row"><label for="sig">泡の壁の鋭さ σ</label><output id="sigo"></output><input id="sig" type="range" min="1.5" max="10" step="0.1" value="3"></div>
+ <label class="chk"><input type="checkbox" id="stdOn" checked>時空図を重ねて表示</label>
  <label class="chk"><input type="checkbox" id="dop" checked>ドップラー効果（色と明るさ）</label>
  <label class="chk"><input type="checkbox" id="wall">泡の壁をうっすら可視化</label>
  <label class="chk"><input type="checkbox" id="ship" checked>船を表示</label>
@@ -118,6 +133,7 @@ details p{margin:6px 0}
   <p>出発点・到着点・遠くの観測者は、恒星に対して静止しています。見えている泡や船の姿は、光が届くまでの時間ぶん過去のものです。船内の観測者は泡と一緒に動き、泡の中は平坦なので局所的には静止しています。「並走」の視点は泡の外にいるので、泡の速度が光速を超えると成り立たなくなります。</p>
   <p>色と明るさは、星を黒体放射として温度を g 倍にずらして計算しています（g は振動数比）。輝線星雲は Hα・Hβ・[OIII] の波長そのものをずらし、宇宙背景放射（2.7 K）も入れています。</p>
   <p>超光速で近づいてくる船は、光より先に来るので、到着点の観測者にはぎりぎりまで見えません（出発点に停まっていたころの姿が遠くに見えているだけ）。減速して光速を下回ると、その付近に像が2つ対になって現れ、片方は来た方向へ戻っていくように見えます。</p>
+  <p>左上の時空図は、横が位置、縦が時間です。白とオレンジの線が船の世界線（オレンジは超光速の区間）、青・緑・黄色の曲線は、いま出発点・到着点・カメラに届いている光が出た場所と時刻を表します。曲線と世界線の交点（●）が見えている像で、「いま」の線の上の目盛りがその見かけの位置、白い丸が実際の船の位置です。交点が2つ以上あれば、像も同じ数だけ見えます。図をドラッグすると時刻を動かせます。</p>
   <p>露出は自動（目の明順応に相当）。前方の青方偏移で明るくなりすぎるのを抑えています。</p>
   <p>簡略化：船体は太陽の方向から直接照らしています。点光源の星はレンズ効果で弧状に引き伸ばされます。泡が静止した観測者を飲み込んだときに引きずられる効果は無視しています。</p>
  </details>
@@ -514,6 +530,59 @@ addEventListener('blur',()=>keys.clear());
 addEventListener('resize',resize);
 resize();applyPreset('aSide');
 
+/* ---------- images: where the ship is seen from (xo, lateral d) at time T ---------- */
+function images(xo,d,Tn){const hf=te=>te+Math.hypot(xo-traj(te)[0],d)-Tn,out=[];
+ let t0=-L-100,h0=hf(t0);const n=500;
+ for(let i=1;i<=n;i++){const t1=-L-100+(Tn+L+100)*i/n,h1=hf(t1);if(h0<0&&h1>=0||h0>0&&h1<=0){const te=t0+(t1-t0)*h0/(h0-h1);out.push({te,x:traj(te)[0]});}t0=t1;h0=h1;}
+ return out;}
+/* ---------- spacetime diagram ---------- */
+const sc=$('stdC'),sx=sc.getContext('2d');
+$('stdX').onclick=()=>{$('std').hidden=true;$('stdOn').checked=false;};
+$('stdOn').addEventListener('change',e=>$('std').hidden=!e.target.checked);
+if(innerWidth<700){$('std').hidden=true;$('stdOn').checked=false;}
+let stdMap=null;
+function stdSetT(e){if(!stdMap)return;const r=sc.getBoundingClientRect();T=Math.max(0,Math.min(P.Ttot,stdMap.tOf(e.clientY-r.top)));}
+sc.addEventListener('pointerdown',e=>{sc.setPointerCapture(e.pointerId);stdSetT(e);});
+sc.addEventListener('pointermove',e=>{if(sc.hasPointerCapture(e.pointerId))stdSetT(e);});
+function drawSTD(xs,cam){
+ if($('std').hidden)return;
+ const dpr=Math.min(devicePixelRatio||1,2),W=sc.clientWidth,H=sc.clientHeight;
+ if(sc.width!==Math.round(W*dpr)||sc.height!==Math.round(H*dpr)){sc.width=Math.round(W*dpr);sc.height=Math.round(H*dpr);}
+ const c=sx;c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,W,H);
+ const pl=42,pr=8,pt=8,pb=20,x0=-.1*L,x1=1.1*L,t1=P.Ttot;
+ const X=x=>pl+(x-x0)/(x1-x0)*(W-pl-pr),Y=t=>H-pb-t/t1*(H-pt-pb);
+ stdMap={tOf:y=>(H-pb-y)/(H-pt-pb)*t1};
+ c.font='11px "Zen Kaku Gothic New",system-ui,sans-serif';c.textBaseline='middle';
+ /* phase bands */
+ const ph=[[0,T1,'出発前'],[T1,T1+P.Ta,'加速'],[T1+P.Ta,T1+P.Ta+P.Tc,'巡航'],[T1+P.Ta+P.Tc,P.Tend,'減速'],[P.Tend,t1,'到着後']];
+ ph.forEach(([a,b,n],i)=>{if(b-a<=0)return;c.fillStyle=i%2?'rgba(160,180,230,.06)':'rgba(160,180,230,.02)';c.fillRect(pl,Y(b),W-pl-pr,Y(a)-Y(b));
+  if(Y(a)-Y(b)>12){c.fillStyle='rgba(200,210,230,.45)';c.textAlign='right';c.fillText(n,pl-4,(Y(a)+Y(b))/2);}});
+ /* observers' worldlines */
+ c.setLineDash([3,4]);c.lineWidth=1;
+ [[0,'#6fa8ff','出発点'],[L,'#6fdc9a','到着点']].forEach(([x,col,n])=>{c.strokeStyle=col+'88';c.beginPath();c.moveTo(X(x),Y(0));c.lineTo(X(x),Y(t1));c.stroke();
+  c.fillStyle=col;c.textAlign='center';c.fillText(n,X(x),H-pb+11);});
+ c.setLineDash([]);
+ /* light reaching each observer now: t = T - sqrt((x-xo)^2+d^2) */
+ const cone=(xo,d,col,w)=>{c.strokeStyle=col;c.lineWidth=w;c.beginPath();let on=false;
+  for(let i=0;i<=240;i++){const x=x0+(x1-x0)*i/240,t=T-Math.hypot(x-xo,d);if(t<0){on=false;continue;}
+   on?c.lineTo(X(x),Y(t)):c.moveTo(X(x),Y(t));on=true;}c.stroke();};
+ const obs=[{xo:0,d:0,col:'#6fa8ff'},{xo:L,d:0,col:'#6fdc9a'}];
+ if(cam)obs.push({xo:cam[0],d:Math.hypot(cam[1],cam[2]),col:'#ffd75e',dash:true});
+ obs.forEach(o=>{if(o.dash)c.setLineDash([5,4]);cone(o.xo,o.d,o.col+'cc',1.3);c.setLineDash([]);});
+ /* ship worldline */
+ c.lineWidth=2.4;let pv=null;
+ for(let i=0;i<=400;i++){const t=t1*i/400,[x,v]=traj(t),p=[X(x),Y(t)];
+  if(pv){c.strokeStyle=v>1?'#ff8a5c':'#e8ecf4';c.beginPath();c.moveTo(pv[0],pv[1]);c.lineTo(p[0],p[1]);c.stroke();}pv=p;}
+ /* now line */
+ c.strokeStyle='rgba(159,184,255,.9)';c.lineWidth=1;c.beginPath();c.moveTo(pl,Y(T));c.lineTo(W-pr,Y(T));c.stroke();
+ c.fillStyle='#9fb8ff';c.textAlign='left';c.fillText('いま',W-pr-26,Y(T)-8);
+ /* images: emission events on the worldline, and where they appear on the now line */
+ obs.forEach(o=>{images(o.xo,o.d,T).forEach(im=>{const ex=X(im.x),ey=Y(Math.max(im.te,0));
+  c.fillStyle=o.col;c.beginPath();c.arc(ex,ey,3.6,0,7);c.fill();
+  c.strokeStyle=o.col;c.lineWidth=2;c.beginPath();c.moveTo(ex,Y(T)-6);c.lineTo(ex,Y(T)+6);c.stroke();});});
+ /* actual ship now */
+ c.strokeStyle='#fff';c.lineWidth=1.6;c.beginPath();c.arc(X(xs),Y(T),5.5,0,7);c.stroke();
+}
 /* ---------- frame ---------- */
 const halton=(i,b)=>{let f=1,r=0;while(i>0){f/=b;r+=f*(i%b);i=Math.floor(i/b);}return r;};
 const quad=()=>gl.drawArrays(gl.TRIANGLES,0,3);
@@ -534,10 +603,9 @@ function frame(now){
  $('tlo').textContent='t = '+T.toFixed(1);
  let b=camBasis(xs);const tan=Math.tan(st.fov*Math.PI/360);
  let roots=[];
- if(st.anchor!=='ship'){const cp=b.pos,hf=te=>te+Math.hypot(cp[0]-traj(te)[0],cp[1],cp[2])-T;
-  let t0=-L-100,h0=hf(t0);const n=600;
-  for(let i=1;i<=n;i++){const t1=-L-100+(T+L+100)*i/n,h1=hf(t1);if(h0<0&&h1>=0||h0>0&&h1<=0){const te=t0+(t1-t0)*h0/(h0-h1);roots.push(traj(te)[0]);}t0=t1;h0=h1;}
+ if(st.anchor!=='ship'){const cp=b.pos;roots=images(cp[0],Math.hypot(cp[1],cp[2]),T).map(o=>o.x);
   if(roots.length)trackX=roots[roots.length-1];b=camBasis(xs);}
+ drawSTD(xs,st.anchor!=='ship'?b.pos:null);
  /* observer */
  const rc=Math.hypot(b.pos[0]-xs,b.pos[1],b.pos[2]),fc=(th(st.sig*(rc+R))-th(st.sig*(rc-R)))/(2*th(st.sig*R));
  let beta=0,obsTxt,warn=false;
