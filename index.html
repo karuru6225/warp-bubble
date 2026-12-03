@@ -39,6 +39,10 @@ h2:first-child{margin-top:0}
 .row label{font-size:14px}
 .row output{font-variant-numeric:tabular-nums;color:var(--acc);font-size:14px;white-space:nowrap}
 .row input[type=range]{grid-column:1/-1;width:100%;height:28px;accent-color:var(--acc)}
+.sel{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;margin:8px 0;font-size:14px}
+.sel select{font:inherit;font-size:14px;color:var(--ink);background:rgba(160,180,230,.08);border:1px solid var(--line);border-radius:8px;min-height:40px;padding:0 8px}
+.sel option{background:#10131b}
+#dl[hidden]{display:none!important}
 .chk{display:flex;align-items:center;gap:10px;min-height:36px;font-size:14px;cursor:pointer}
 .chk input{width:18px;height:18px;accent-color:var(--acc)}
 .btns{display:grid;grid-template-columns:1fr 1fr;gap:6px}
@@ -122,6 +126,15 @@ details p{margin:6px 0}
  <label class="chk"><input type="checkbox" id="wall">泡の壁をうっすら可視化</label>
  <label class="chk"><input type="checkbox" id="ship" checked>船を表示</label>
  <label class="chk"><input type="checkbox" id="plan" checked>出発地と目的地の惑星</label>
+
+ <h2>動画の書き出し</h2>
+ <div class="sel"><label for="exRes">解像度</label><select id="exRes"><option value="1280x720">1280×720</option><option value="1920x1080" selected>1920×1080</option><option value="2560x1440">2560×1440</option><option value="3840x2160">3840×2160</option></select></div>
+ <div class="sel"><label for="exFps">フレームレート</label><select id="exFps"><option value="30" selected>30 fps</option><option value="60">60 fps</option></select></div>
+ <div class="sel"><label for="exQ">画質（1コマの重ね描き回数）</label><select id="exQ"><option value="1">1（速い）</option><option value="4" selected>4</option><option value="16">16（きれい）</option></select></div>
+ <div class="sel"><label for="exLen">長さ</label><select id="exLen"><option value="end" selected>いまから旅程の終わりまで</option><option value="10">10 秒</option><option value="20">20 秒</option><option value="40">40 秒</option></select></div>
+ <div class="btns"><button id="exBtn" class="wide">高画質で書き出し（MP4）</button><button id="recBtn" class="wide">見たままを録画（WebM）</button></div>
+ <p class="help" id="exMsg">MP4 はいまの視点と設定のまま、時刻を1コマずつ進めて描き直します。描画が重くても動画はなめらかになります。再生速度は「旅程全体の再生時間」に合わせます。</p>
+ <a id="dl" hidden style="display:block;color:var(--acc);font-size:13px;margin-top:6px;word-break:break-all"></a>
 
  <h2>カメラの露出と画質</h2>
  <label class="chk"><input type="checkbox" id="ae" checked>自動露出（目の明順応のように）</label>
@@ -379,7 +392,7 @@ o=vec4(c+(n-.5)/255.,1.);}
 const $=id=>document.getElementById(id);
 const cv=$('c');
 const fail=m=>{$('err').textContent=m;$('err').hidden=false;};
-const gl=cv.getContext('webgl2',{antialias:false,alpha:false,depth:false,stencil:false,powerPreference:'high-performance'});
+const gl=cv.getContext('webgl2',{antialias:false,alpha:false,depth:false,stencil:false,preserveDrawingBuffer:true,powerPreference:'high-performance'});
 if(!gl){fail('このブラウザでは WebGL2 が使えないため表示できません。');throw 0;}
 if(!gl.getExtension('EXT_color_buffer_float')&&!gl.getExtension('EXT_color_buffer_half_float')){fail('浮動小数点のレンダーターゲットに対応していないため表示できません。');throw 0;}
 const VS=`#version 300 es
@@ -423,11 +436,11 @@ function target(w,h){
  for(const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
  const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);
  return {t,f,w,h};}
-let hdr=null,mips=[],cw=0,chh=0,acc=0,lastKey='';
+let exportRes=null,exporting=false,hdr=null,mips=[],cw=0,chh=0,acc=0,lastKey='';
 function resize(){
  const dpr=Math.min(window.devicePixelRatio||1,2);
- const W=Math.max(1,Math.round(innerWidth*dpr)),H=Math.max(1,Math.round(innerHeight*dpr));
- const rs=+$('rs').value,w=Math.max(16,Math.round(W*rs)),h=Math.max(16,Math.round(H*rs));
+ const W=exportRes?exportRes.w:Math.max(1,Math.round(innerWidth*dpr)),H=exportRes?exportRes.h:Math.max(1,Math.round(innerHeight*dpr));
+ const rs=exportRes?1:+$('rs').value,w=Math.max(16,Math.round(W*rs)),h=Math.max(16,Math.round(H*rs));
  if(W!==cw||H!==chh){cv.width=W;cv.height=H;cw=W;chh=H;}
  if(hdr&&hdr.w===w&&hdr.h===h)return;
  [hdr,...mips].forEach(o=>{if(o){gl.deleteTexture(o.t);gl.deleteFramebuffer(o.f);}});
@@ -595,8 +608,8 @@ const quad=()=>gl.drawArrays(gl.TRIANGLES,0,3);
 const th=x=>Math.tanh(Math.max(-15,Math.min(15,x)));
 const sunD=norm([.35,.6,.72]);
 let fovS=60,evS=2,last=performance.now(),fpsT=0,fpsN=0,fps=0,simT=0,aev=2,fc0=0,rb=null;
-function frame(now){
- const dt=Math.min(.1,(now-last)/1000);last=now;
+function frame(now){const dt=Math.min(.1,(now-last)/1000);last=now;if(!exporting)tick(dt,null);requestAnimationFrame(frame);}
+function tick(dt,ex){
  fpsT+=dt;fpsN++;if(fpsT>.5){fps=fpsN/fpsT;fpsT=0;fpsN=0;}
  if(cam.mode==='free'&&keys.size){
   const fw=dirOf(cam.fy,cam.fp),rt=norm(cross(fw,[0,1,0])),sp=(keys.has('ShiftLeft')||keys.has('ShiftRight')?20:3)*dt;
@@ -604,7 +617,7 @@ function frame(now){
   if(keys.has('KeyW'))ad(fw,sp);if(keys.has('KeyS'))ad(fw,-sp);if(keys.has('KeyD'))ad(rt,sp);if(keys.has('KeyA'))ad(rt,-sp);
   if(keys.has('KeyE'))ad([0,1,0],sp);if(keys.has('KeyQ'))ad([0,1,0],-sp);
   for(let i=0;i<3;i++)cam.pos[i]+=mv[i];}
- if(st.play){T+=dt*P.Ttot/st.dur;simT+=dt;$('tl').value=Math.min(1,T/P.Ttot);}
+ if(st.play||ex){T+=dt*P.Ttot/st.dur;simT+=dt;$('tl').value=Math.min(1,T/P.Ttot);}
  const [xs,v]=traj(T);
  $('tlo').textContent='t = '+T.toFixed(1);
  let b=camBasis(xs);
@@ -631,9 +644,10 @@ function frame(now){
  $('vread').innerHTML=v.toFixed(2)+'<small>c</small>';
  $('note').textContent=phase(T)+(v>1?' · 超光速':'');
  const keyNow=JSON.stringify([fovS,T,st.vm,beta,st.bg,b.pos,b.m,st.sig,st.dop,st.wall,st.ship,st.plan,st.fov,hdr.w,hdr.h]);
- if(keyNow!==lastKey){acc=0;lastKey=keyNow;}
+ if(keyNow!==lastKey||ex){acc=0;lastKey=keyNow;}
  $('stat').textContent=(teleOn?`望遠 ${fovS.toFixed(1)}° · `:'')+`${fps.toFixed(0)} fps · ${hdr.w}×${hdr.h}`+(acc>0&&acc<64?` · 静止中のため画質を積み上げ中 ${acc}/64`:acc>=64?' · 積み上げ完了':' · 一時停止すると高画質化');
- if(acc<64){
+ const passes=ex?ex.spp:(acc<64?1:0);
+ for(let ps=0;ps<passes;ps++){
   gl.bindFramebuffer(gl.FRAMEBUFFER,hdr.f);gl.viewport(0,0,hdr.w,hdr.h);gl.useProgram(S.p);const u=S.u;
   const jit=acc>0?[halton(acc,2)-.5,halton(acc,3)-.5]:[0,0];
   gl.uniform2f(u.uRes,hdr.w,hdr.h);gl.uniform2f(u.uJit,jit[0],jit[1]);
@@ -659,9 +673,59 @@ function frame(now){
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,cw,chh);gl.useProgram(C.p);
  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,hdr.t);gl.uniform1i(C.u.uH,0);
  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,mips[0].t);gl.uniform1i(C.u.uB,1);gl.activeTexture(gl.TEXTURE0);
- gl.uniform1f(C.u.uEV,evS+st.ev);gl.uniform1f(C.u.uBl,st.bl);quad();
- requestAnimationFrame(frame);}
+ gl.uniform1f(C.u.uEV,evS+st.ev);gl.uniform1f(C.u.uBl,st.bl);quad();}
 requestAnimationFrame(frame);
+
+/* ---------- video export ---------- */
+let dlNS=null;
+try{if(window.claude&&typeof window.claude.use==='function')window.claude.use('downloads').then(n=>{dlNS=n;}).catch(()=>{});}catch(e){}
+async function offerDownload(blob,name){
+ const mb=(blob.size/1048576).toFixed(1);
+ if(dlNS){
+  const go=async()=>{try{await dlNS.save({filename:name,data:blob});$('exMsg').textContent=`${name}（${mb} MB）を保存しました。`;$('dl').hidden=true;}
+   catch(e){$('exMsg').textContent=e&&e.code==='declined'?'保存をキャンセルしました。下のリンクからもう一度保存できます。':'保存できませんでした（'+((e&&e.code)||'unknown')+'）。下のリンクから再度試せます。';}};
+  const a=$('dl');a.removeAttribute('download');a.href='#';a.textContent=`${name} を保存（${mb} MB）`;a.hidden=false;a.onclick=ev=>{ev.preventDefault();go();};
+  $('exMsg').textContent='書き出しが終わりました。';go();return;}
+ const url=URL.createObjectURL(blob),a=$('dl');a.onclick=null;
+ a.href=url;a.download=name;a.textContent=`${name} を保存（${mb} MB）`;a.hidden=false;
+ try{a.click();}catch(e){}
+ $('exMsg').textContent='書き出しが終わりました。保存が始まらない場合は下のリンクを押してください。';}
+function loadMuxer(){return window.Mp4Muxer?Promise.resolve():new Promise((ok,ng)=>{const sc=document.createElement('script');
+ sc.src='https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.js';sc.onload=ok;sc.onerror=()=>ng(new Error('mp4-muxer を読み込めませんでした'));document.head.appendChild(sc);});}
+let exCancel=false;
+$('exBtn').onclick=async()=>{
+ if(exporting){exCancel=true;return;}
+ if(!('VideoEncoder' in window)){$('exMsg').textContent='このブラウザは WebCodecs に対応していないため MP4 書き出しができません。「見たままを録画」を使ってください。';return;}
+ const [w,h]=$('exRes').value.split('x').map(Number),fps=+$('exFps').value,spp=+$('exQ').value,lenV=$('exLen').value;
+ const secs=lenV==='end'?Math.max(1,(P.Ttot-T)/(P.Ttot/st.dur)):+lenV,N=Math.round(secs*fps);
+ try{await loadMuxer();}catch(e){$('exMsg').textContent=e.message;return;}
+ let cfg={codec:'avc1.640033',width:w,height:h,bitrate:Math.round(w*h*fps*.2),framerate:fps};
+ if(!(await VideoEncoder.isConfigSupported(cfg)).supported){cfg.codec='avc1.4d0033';if(!(await VideoEncoder.isConfigSupported(cfg)).supported){$('exMsg').textContent='この解像度の H.264 エンコードに対応していません。解像度を下げてください。';return;}}
+ const muxer=new Mp4Muxer.Muxer({target:new Mp4Muxer.ArrayBufferTarget(),video:{codec:'avc',width:w,height:h,frameRate:fps},fastStart:'in-memory'});
+ let encErr=null;const enc=new VideoEncoder({output:(c,m)=>muxer.addVideoChunk(c,m),error:e=>encErr=e});enc.configure(cfg);
+ exporting=true;exCancel=false;exportRes={w,h};resize();$('exBtn').textContent='書き出しを中止';$('dl').hidden=true;
+ const t0=performance.now();
+ for(let k=0;k<N&&!exCancel&&!encErr;k++){
+  tick(1/fps,{spp});
+  const vf=new VideoFrame(cv,{timestamp:Math.round(k*1e6/fps),duration:Math.round(1e6/fps)});
+  enc.encode(vf,{keyFrame:k%(fps*2)===0});vf.close();
+  const el=(performance.now()-t0)/1000,eta=el/(k+1)*(N-k-1);
+  $('exMsg').textContent=`書き出し中… ${k+1}/${N} フレーム（残り約 ${Math.ceil(eta)} 秒）`;
+  await new Promise(r=>setTimeout(r,enc.encodeQueueSize>6?20:0));}
+ try{await enc.flush();}catch(e){encErr=encErr||e;}
+ exporting=false;exportRes=null;resize();$('exBtn').textContent='高画質で書き出し（MP4）';
+ if(encErr){$('exMsg').textContent='エンコードに失敗しました：'+encErr.message;return;}
+ if(exCancel){$('exMsg').textContent='書き出しを中止しました。';return;}
+ muxer.finalize();offerDownload(new Blob([muxer.target.buffer],{type:'video/mp4'}),`warp-bubble-${w}x${h}.mp4`);};
+let rec=null;
+$('recBtn').onclick=()=>{
+ if(rec){rec.stop();return;}
+ if(!cv.captureStream||!window.MediaRecorder){$('exMsg').textContent='このブラウザは画面録画に対応していません。';return;}
+ const mt=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+ const ch=[];rec=new MediaRecorder(cv.captureStream(60),{mimeType:mt,videoBitsPerSecond:20e6});
+ rec.ondataavailable=e=>{if(e.data.size)ch.push(e.data);};
+ rec.onstop=()=>{rec=null;$('recBtn').textContent='見たままを録画（WebM）';offerDownload(new Blob(ch,{type:'video/webm'}),'warp-bubble.webm');};
+ rec.start(1000);$('recBtn').textContent='録画を停止';$('dl').hidden=true;$('exMsg').textContent='録画中… 画面に映っている3D映像をそのまま記録しています（時空図などの重ね表示は入りません）。';};
 }
 </script>
 </body>
