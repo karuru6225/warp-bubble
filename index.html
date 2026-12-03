@@ -100,8 +100,8 @@ details p{margin:6px 0}
  <div class="row"><label for="tl">時刻</label><output id="tlo"></output><input id="tl" type="range" min="0" max="1" step="0.0005" value="0"></div>
  <div class="btns"><button id="play">一時停止</button><button id="restart">最初から</button></div>
  <div class="row"><label for="vm">巡航速度</label><output id="vmo"></output><input id="vm" type="range" min="0.2" max="6" step="0.05" value="3"></div>
- <div class="sel"><label for="accm">加速・減速の長さ</label><select id="accm"><option value="prop" selected>旅程の長さに比例</option><option value="fixed">どの距離でも同じ（約2.5 μs）</option><option value="g">加速度（g）を指定</option></select></div>
- <div class="row" id="gRow" hidden><label for="lg">加速度（平均）</label><output id="lgo"></output><input id="lg" type="range" min="0" max="16" step="0.1" value="13.6"></div>
+ <div class="sel"><label for="accm">加速・減速の長さ</label><select id="accm"><option value="prop" selected>旅程の長さに比例</option><option value="t">時間を指定</option></select></div>
+ <div class="row" id="gRow" hidden><label for="lt">加速・減速の時間</label><output id="lgo"></output><input id="lt" type="range" min="-1" max="7" step="0.01" value="0.398"></div>
  <p class="help" id="accInfo"></p>
  <div class="sel"><label for="pm">再生の進め方</label><select id="pm"><option value="auto" selected>自動（加速・減速の光が届く間だけスロー）</option><option value="const">一定の速さ</option></select></div>
  <div class="row"><label for="dur">旅程全体の再生時間（一定のとき）／ゆっくりさ（自動のとき）</label><output id="duro"></output><input id="dur" type="range" min="10" max="180" step="1" value="40"></div>
@@ -520,7 +520,8 @@ function loadTex(key,url,ifmt,fmt,done){const im=new Image();im.onload=()=>{
   const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
   let src=im;const mx=gl.getParameter(gl.MAX_TEXTURE_SIZE);
   if(im.width>mx){const c=document.createElement('canvas');c.width=mx;c.height=mx/2;c.getContext('2d').drawImage(im,0,0,mx,mx/2);src=c;}
-  gl.texImage2D(gl.TEXTURE_2D,0,ifmt,fmt,gl.UNSIGNED_BYTE,src);gl.generateMipmap(gl.TEXTURE_2D);
+  try{gl.texImage2D(gl.TEXTURE_2D,0,ifmt,fmt,gl.UNSIGNED_BYTE,src);}catch(e){gl.deleteTexture(t);return;} /* e.g. opened from file:// -> keep procedural surface */
+  gl.generateMipmap(gl.TEXTURE_2D);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   if(anisoX)gl.texParameterf(gl.TEXTURE_2D,anisoX.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(8,gl.getParameter(anisoX.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
@@ -587,11 +588,11 @@ function resize(){
 
 /* ---------- journey ---------- */
 let L=120,curP='aSide';const T1=15,R=5;let TAIL=80;
-const st={lg:13.6,acc:'prop',pm:'auto',route:true,tele:false,ae:true,bg:0,vm:3,dur:40,sig:3,dop:true,wall:false,ship:true,plan:true,play:true,ev:1.5,bl:.18,fov:90,anchor:'A',track:true};
+const st={lt:0.398,acc:'prop',pm:'auto',route:true,tele:false,ae:true,bg:0,vm:3,dur:40,sig:3,dop:true,wall:false,ship:true,plan:true,play:true,ev:1.5,bl:.18,fov:90,anchor:'A',track:true};
 let T=0;
 const CL=299792458,TU=25/CL;/* seconds per time unit (1 unit = 25 m) */
 let accReady=false;
-function plan(){let Ta=st.acc==='prop'?L/4:st.acc==='g'?st.vm*CL/(Math.pow(10,st.lg)*9.80665)/TU:30;if(st.vm*Ta>L)Ta=L/st.vm;const Tc=(L-st.vm*Ta)/st.vm,Tend=T1+2*Ta+Tc;return {Ta,Tc,Tend,Ttot:Tend+TAIL};}
+function plan(){let Ta=st.acc==='prop'?L/4:Math.pow(10,st.lt)*1e-6/TU;if(st.vm*Ta>L)Ta=L/st.vm;const Tc=(L-st.vm*Ta)/st.vm,Tend=T1+2*Ta+Tc;return {Ta,Tc,Tend,Ttot:Tend+TAIL};}
 let P=plan();
 function traj(t){
  let a=t-T1;const {Ta,Tc}=P,V=st.vm;if(a<=0)return [0,0];
@@ -670,13 +671,14 @@ $('pm').addEventListener('change',e=>st.pm=e.target.value);
 function sup(n){return String(n).replace(/[-0-9]/g,c=>'⁻⁰¹²³⁴⁵⁶⁷⁸⁹'['-0123456789'.indexOf(c)]);}
 function fmtG(g){return g<1e4?`${g<10?g.toFixed(1):Math.round(g).toLocaleString()} g`:`${(g/Math.pow(10,Math.floor(Math.log10(g)))).toFixed(1)}×10${sup(Math.floor(Math.log10(g)))} g`;}
 function fmtS(t){return t<1e-6?`${(t*1e9).toFixed(1)} ns`:t<1e-3?`${(t*1e6).toFixed(2)} μs`:t<1?`${(t*1e3).toFixed(1)} ms`:t<3600?`${t.toFixed(1)} 秒`:t<86400*2?`${(t/3600).toFixed(1)} 時間`:t<86400*730?`${(t/86400).toFixed(0)} 日`:`${(t/86400/365.25).toFixed(1)} 年`;}
-function accInfo(){const ts=P.Ta*TU,ga=st.vm*CL/ts/9.80665,want=Math.pow(10,st.lg);
- $('gRow').hidden=st.acc!=='g';$('lgo').textContent=fmtG(want);
- $('accInfo').textContent=`いまの加速：0→${st.vm.toFixed(2)}c を ${fmtS(ts)} で。平均 ${fmtG(ga)}（ピーク ${fmtG(ga*1.5)}）。`+(st.acc==='g'&&ga>want*1.01?`指定した加速度ではこの距離の中で巡航速度に届かないため、加速度を上げています（指定どおりなら加速だけで ${fmtL(st.vm*CL/(want*9.80665)/TU*st.vm/2)} 必要）。`:'');}
+function fmtUs(t){const u=t*1e6,v=u<10?u.toFixed(2):u<100?u.toFixed(1):Math.round(u).toLocaleString();return `${v} μs`+(u>=1000?`（${fmtS(t)}）`:'');}
+function accInfo(){const ts=P.Ta*TU,ga=st.vm*CL/ts/9.80665,want=Math.pow(10,st.lt)*1e-6;
+ $('gRow').hidden=st.acc!=='t';$('lgo').textContent=fmtUs(want);
+ $('accInfo').textContent=`いまの加速：0→${st.vm.toFixed(2)}c を ${fmtUs(ts)} で（減速も同じ）。加速度にすると平均 ${fmtG(ga)}（ピーク ${fmtG(ga*1.5)}）。`+(st.acc==='t'&&ts<want*.99?`指定した時間ではこの距離の中で加速と減速が収まらないため、${fmtUs(ts)} に短くしています（指定どおりなら加減速だけで ${fmtL(st.vm*want/TU)} 必要）。`:'');}
 accReady=true;
 const replan=()=>{const fr=T/P.Ttot;P=plan();T=fr*P.Ttot;accInfo();};
 $('accm').addEventListener('change',e=>{st.acc=e.target.value;replan();});
-$('lg').addEventListener('input',e=>{st.lg=+e.target.value;replan();});
+$('lt').addEventListener('input',e=>{st.lt=+e.target.value;replan();});
 document.querySelectorAll('[data-bg]').forEach(b=>b.onclick=()=>{st.bg=+b.dataset.bg;document.querySelectorAll('[data-bg]').forEach(x=>x.classList.toggle('on',x===b));});
 $('show').onclick=()=>$('panel').classList.remove('hide');
 const hideBtn=document.createElement('button');hideBtn.textContent='パネルを閉じる';hideBtn.style.marginTop='14px';hideBtn.style.width='100%';
