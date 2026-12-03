@@ -643,7 +643,7 @@ const add=(a,b)=>a.map((x,i)=>x+b[i]),sub=(a,b)=>a.map((x,i)=>x-b[i]);
 function anchorPos(xs){return st.anchor==='A'?[0,0,0]:st.anchor==='B'?[L,0,0]:st.anchor==='far'?[L/2,0,0]:[xs,0,0];}
 let trackX=0;
 /* ---------- HUD: brackets around every image of the ship the camera currently sees ---------- */
-let hudImgs=[];window.hudCount=()=>hudImgs.length;const hudC=document.getElementById('hudC'),hx=hudC.getContext('2d');
+let clockTxt='',rateTxt='',hudImgs=[];window.hudCount=()=>hudImgs.length;const hudC=document.getElementById('hudC'),hx=hudC.getContext('2d');
 function drawHUD(b,tan){
  const W=cv.width,H=cv.height;if(hudC.width!==W||hudC.height!==H){hudC.width=W;hudC.height=H;}
  hx.setTransform(1,0,0,1,0,0);hx.clearRect(0,0,W,H);
@@ -879,7 +879,8 @@ function tick(dt,ex){
  const [xs,v]=traj(T);
  $('tlo').textContent='t = '+fmtT(T);
  { const sec=(T-T1)*TU,a=Math.abs(sec);const n=slowL===null?null:Math.pow(10,slowL),r2=n===null?'':n<10?n.toFixed(1):Math.round(Number(n.toPrecision(2))).toLocaleString();
-   $('clock').innerHTML=(sec<0?'T−':'T+')+a.toFixed(9)+'<small>秒</small><span class="rate">'+(n===null?'一時停止':'×1/'+r2)+'</span>'; }
+   clockTxt=(sec<0?'T−':'T+')+a.toFixed(9);rateTxt=n===null?'一時停止':'×1/'+r2;
+   $('clock').innerHTML=clockTxt+'<small>秒</small><span class="rate">'+rateTxt+'</span>'; }
  { const n=slowL===null?null:Math.pow(10,slowL);
    $('slow').textContent=n===null?'一時停止中':`再生速度：実時間の 1/${n<1e4?n.toFixed(n<10?1:0):(()=>{const e=Math.floor(Math.log10(n));return (n/Math.pow(10,e)).toFixed(1)+'×10'+sup(e);})()}（再生1秒 = 実時間 ${fmtT(1/n/TU)}）`+(st.pm==='auto'?' ・自動':''); }
  let b=camBasis(xs);
@@ -973,6 +974,19 @@ const LEG=[['#e8ecf4','船（光速未満）'],['#ff8a5c','船（超光速）'],
 function compose(w,h,withSTD){
  if(comp.width!==w||comp.height!==h){comp.width=w;comp.height=h;}
  cx.setTransform(1,0,0,1,0,0);cx.drawImage(cv,0,0,w,h);if(st.hud&&hudC.width>1)cx.drawImage(hudC,0,0,w,h);
+ { /* elapsed-time clock, top centre */
+  const k=Math.max(.6,Math.min(w*9/16,h)/640),MONO='ui-monospace,SFMono-Regular,Menlo,Consolas,monospace';
+  const f1=`600 ${24*k}px ${MONO}`,f2=`${12*k}px "Zen Kaku Gothic New",system-ui,sans-serif`,f3=`600 ${19*k}px ${MONO}`;
+  cx.font=f1;const w1=cx.measureText(clockTxt).width;cx.font=f2;const w2=cx.measureText('秒').width;cx.font=f3;const w3=cx.measureText(rateTxt).width;
+  const px=14*k,g=8*k,sep=14*k,bw=px*2+w1+g+w2+sep*2+w3,bh=38*k;let bx=(w-bw)/2,by=16*k;
+  if(withSTD){const sr=24*k+380*k+12*k;if(bx<sr)bx=sr;if(bx+bw>w-12*k){bx=(w-bw)/2;by=h-bh-16*k;}}
+  const cy=by+bh/2;
+  cx.fillStyle='rgba(6,8,14,.55)';cx.beginPath();cx.roundRect(bx,by,bw,bh,10*k);cx.fill();
+  cx.textBaseline='middle';cx.textAlign='left';
+  let x=bx+px;cx.font=f1;cx.fillStyle='#e8ecf4';cx.fillText(clockTxt,x,cy);x+=w1+g;
+  cx.font=f2;cx.fillStyle='#9aa3b5';cx.fillText('秒',x,cy+2*k);x+=w2+sep;
+  cx.strokeStyle='rgba(160,180,230,.3)';cx.lineWidth=1*k;cx.beginPath();cx.moveTo(x,by+8*k);cx.lineTo(x,by+bh-8*k);cx.stroke();x+=sep;
+  cx.font=f3;cx.fillStyle='#9fb8ff';cx.fillText(rateTxt,x,cy);}
  if(!withSTD)return comp;
  const k=Math.max(.6,Math.min(w*9/16,h)/640),LW=360,LH=250,pad=14*k,x0=24*k,y0=24*k,pw=(LW+20)*k;
  const FONT=`"Zen Kaku Gothic New",system-ui,sans-serif`;
