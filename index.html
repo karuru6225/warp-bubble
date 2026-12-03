@@ -98,7 +98,7 @@ details p{margin:6px 0}
  <div class="btns"><button id="play">一時停止</button><button id="restart">最初から</button></div>
  <div class="row"><label for="vm">巡航速度</label><output id="vmo"></output><input id="vm" type="range" min="0.2" max="6" step="0.05" value="3"></div>
  <div class="row"><label for="dur">旅程全体の再生時間</label><output id="duro"></output><input id="dur" type="range" min="10" max="180" step="1" value="40"></div>
- <div class="btns" style="margin-top:6px"><button data-l="30">超短距離</button><button data-l="120" class="on">短距離</button><button data-l="600" class="wide">長距離</button></div>
+ <div class="btns" style="margin-top:6px"><button data-l="30">超短距離</button><button data-l="120" class="on">短距離</button><button data-l="600">長距離</button><button data-l="moon">月まで</button></div>
  <p class="help"><span id="lHelp">2点間の距離は 3.00 km（泡の半径の24倍）（加速と減速の間に短い巡航）。</span>到着後は、その視点に到着の光が届くまで時間を残しています。出発前と到着後は泡が止まっていて、時空は平坦です。加速・減速中の計量の時間変化もそのまま積分しています。</p>
 
  <h2>視点</h2>
@@ -117,7 +117,7 @@ details p{margin:6px 0}
  <p class="help" id="obsHelp"></p>
  <label class="chk" id="trackRow"><input type="checkbox" id="track" checked>船の見かけの姿を目で追う（軌道カメラ時）</label>
  <div class="btns" style="margin-top:6px"><button id="mode" class="wide"></button></div>
- <div class="row"><label for="fov">視野角</label><output id="fovo"></output><input id="fov" type="range" min="15" max="120" step="1" value="90"></div>
+ <div class="row"><label for="fov">視野角</label><output id="fovo"></output><input id="fov" type="range" min="1" max="120" step="1" value="90"></div>
  <p class="help" id="help"></p>
 
  <h2>背景（歪みを見る手がかり）</h2>
@@ -169,7 +169,7 @@ details p{margin:6px 0}
 precision highp float;precision highp int;
 out vec4 o;
 uniform vec2 uRes,uJit;uniform vec3 uCam;uniform mat3 uRot;uniform float uTan;
-uniform float uR,uSig,uDop,uShip,uPlan,uWall,uTime,uPix,uT,uT1,uTa,uTc,uVm,uL;
+uniform float uR,uSig,uDop,uShip,uPlan,uWall,uTime,uPix,uB1,uB3,uAc,uTa,uVm,uX0,uXc,uX3,uXL,uTick;
 uniform float uBg,uObsB,uRoute;uniform vec4 uPA,uPB;uniform vec3 uSun;uniform sampler2D uPl;
 #define SUNS 6000.0
 #define SR 0.0075
@@ -251,7 +251,9 @@ vec3 planet(vec3 N,vec3 dir,float g,float ty){
  vec3 alb=mix(vec3(.012,.04,.09),mix(vec3(.05,.11,.035),vec3(.32,.24,.13),dry),land);alb=mix(alb,vec3(.75,.78,.8),ice);
  float cl=smoothstep(.55,.85,fbm(P*4.5+vec3(uTime*.002,0,0))+.25*fbm(P*24.+2.)+.12*fbm(P*110.+7.)-.17)*.8;
  vec3 atc=vec3(.25,.45,1.);
- if(ty>.5){land=1.;float hh=fbm(P*2.5)+.5*fbm(P*7.+3.);
+ if(ty>1.5){land=1.;ice=0.;cl=0.;atc=vec3(0);float cr=fbm(P*7.)+.5*fbm(P*26.+4.)+.25*fbm(P*90.+1.);
+  alb=vec3(.28,.27,.26)*(.55+.7*cr)*mix(1.,.55,smoothstep(.55,.62,fbm(P*2.5+8.)));}
+ else if(ty>.5){land=1.;float hh=fbm(P*2.5)+.5*fbm(P*7.+3.);
   alb=mix(vec3(.3,.13,.065),vec3(.55,.36,.2),smoothstep(.4,.85,hh));alb=mix(alb,vec3(.1,.07,.06),smoothstep(.6,.7,fbm(P*5.+1.))*.7);
   alb=mix(alb,vec3(.8,.75,.72),smoothstep(.86,.92,abs(P.y)+.08*fbm(P*9.)));cl*=.25;atc=vec3(1.,.6,.4);}
  alb=mix(alb,vec3(.85),cl);
@@ -307,12 +309,14 @@ vec3 shipShade(vec3 p,vec3 dir,float m,float g,float vg){
  c+=(F*env*1.5+alb*(1.-metal)*.004)*oc+em;
  return c*dopT(5772.,g);}
 /* ---------- Alcubierre geodesics, time-dependent bubble trajectory, star rest frame ---------- */
+/* t: time relative to the camera's now; x relative to the camera-centred origin (both computed in double on the CPU) */
 vec3 traj(float t){
- float a=t-uT1;if(a<=0.)return vec3(0);
- if(a<uTa){float u=a/uTa;return vec3(uVm*uTa*(u*u*u-.5*u*u*u*u),uVm*u*u*(3.-2.*u),uVm*6.*u*(1.-u)/uTa);}
- a-=uTa;if(a<uTc)return vec3(uVm*uTa*.5+uVm*a,uVm,0.);
- a-=uTc;if(a<uTa){float u=a/uTa;return vec3(uVm*uTa*.5+uVm*uTc+uVm*uTa*(u-(u*u*u-.5*u*u*u*u)),uVm*(1.-u*u*(3.-2.*u)),-uVm*6.*u*(1.-u)/uTa);}
- return vec3(uL,0,0);}
+ float a=t-uB1;if(a<=0.)return vec3(uX0,0,0);
+ if(a<uTa){float u=a/uTa;return vec3(uX0+uVm*uTa*(u*u*u-.5*u*u*u*u),uVm*u*u*(3.-2.*u),uVm*6.*u*(1.-u)/uTa);}
+ float b=t-uB3;
+ if(b<0.)return vec3(uXc+uVm*(t-uAc),uVm,0.);
+ if(b<uTa){float u=b/uTa;return vec3(uX3+uVm*uTa*(u-(u*u*u-.5*u*u*u*u)),uVm*(1.-u*u*(3.-2.*u)),-uVm*6.*u*(1.-u)/uTa);}
+ return vec3(uXL,0,0);}
 float fR(float r){return (tanh(clamp(uSig*(r+uR),-15.,15.))-tanh(clamp(uSig*(r-uR),-15.,15.)))/(2.*tanh(uSig*uR));}
 void der(vec3 x,float t,vec3 q,float qt,out vec3 dx,out float dt,out vec3 dq,out float dw,out float df){
  vec3 tr=traj(t),rel=x-vec3(tr.x,0,0);float r=length(rel),kk=1./(2.*tanh(uSig*uR));
@@ -327,19 +331,19 @@ vec3 halo(vec3 o,vec3 n,float smax,vec4 s,vec3 ac,float g){vec3 X=o-s.xyz;float 
 vec3 route(vec3 o,vec3 n,float smax,float s0){
  float b=n.x,d=dot(n,o),den=1.-b*b,s=den>1e-6?(b*o.x-d)/den:max(-d,0.);
  s=clamp(s,0.,min(smax,1e6));
- vec3 p=o+n*s;float u=clamp(p.x,0.,uL),w=max((s0+s)*uPix*1.1,.004);
+ vec3 p=o+n*s;float u=clamp(p.x,uX0,uXL),w=max((s0+s)*uPix*1.1,.004);
  float dd=length(p-vec3(u,0,0)),a=exp(-dd*dd/(w*w));
- float tk=clamp(10.*floor(u/10.+.5),0.,uL),dk=length(p-vec3(tk,0,0));a+=1.2*exp(-dk*dk/(5.*w*w));
- float de=min(length(p),length(p-vec3(uL,0,0)));a+=4.*exp(-de*de/(20.*w*w));
+ float tk=clamp(uX0+uTick*floor((u-uX0)/uTick+.5),uX0,uXL),dk=length(p-vec3(tk,0,0));a+=1.2*exp(-dk*dk/(5.*w*w));
+ float de=min(length(p-vec3(uX0,0,0)),length(p-vec3(uXL,0,0)));a+=4.*exp(-de*de/(20.*w*w));
  if(a<1e-3)return vec3(0);
- vec3 c=mix(vec3(.35,.6,1.),vec3(.4,.95,.6),u/uL);
- c=mix(c,vec3(1.,.62,.36),step(u,traj(uT).x)*.75);
+ vec3 c=mix(vec3(.35,.6,1.),vec3(.4,.95,.6),(u-uX0)/(uXL-uX0));
+ c=mix(c,vec3(1.,.62,.36),step(u,traj(0.).x)*.75);
  return c*a*.22;}
 void main(){
  GN=normalize(vec3(.22,.78,.58));vec3 gc=vec3(1,-.15,.35);GC=normalize(gc-GN*dot(gc,GN));GE=cross(GN,GC);
  vec2 uv=(gl_FragCoord.xy+uJit-.5*uRes)/(.5*uRes.y);
  vec3 rd=normalize(uRot*vec3(uv*uTan,1.));
- vec3 x=uCam,q=rd;float t=uT,K=1.,gO=1.;
+ vec3 x=uCam,q=rd;float t=0.,K=1.,gO=1.;
  if(uObsB>1e-4){float b=uObsB,ga=1./sqrt(1.-b*b),den=1.-b*rd.x;q=normalize(vec3((rd.x-b)/den,rd.yz/(ga*den)));gO=1./(ga*den);}
  float Rin=uR-4./uSig,Rout=uR+4./uSig;
  vec3 tr=traj(t);float qt=1.-tr.y*fR(length(x-vec3(tr.x,0,0)))*q.x;
@@ -348,15 +352,15 @@ void main(){
   tr=traj(t);vec3 rel=x-vec3(tr.x,0,0);float d=length(rel);
   if(d>Rout+.02){
    vec3 n=normalize(q);float g=gD(gO/(qt*K));
-   vec3 xs=x-vec3(clamp(x.x,0.,tr.x),0,0);
+   vec3 xs=x-vec3(clamp(x.x,min(uX0,tr.x),max(uX0,tr.x)),0,0);
    bool esc=length(xs)>Rout+.02&&dot(n,xs)>=0.;float tau=0.;
-   if(!esc){if(t<=uT1){tau=hitS(x,n,vec4(tr.x,0,0,Rout+.01));if(tau>1e29)esc=true;}else tau=max((d-Rout)/(1.+uVm),.004);}
+   if(!esc){if(t<=uB1){tau=hitS(x,n,vec4(tr.x,0,0,Rout+.01));if(tau>1e29)esc=true;}else tau=max((d-Rout)/(1.+uVm),.004);}
    float smax=esc?1e30:tau;
    float sp=1e30;if(uPlan>.5)sp=min(hitS(x,n,uPA),hitS(x,n,uPB));
    if(uRoute>.5)glow+=route(x,n,min(smax,sp),sA);
    if(uPlan>.5){float sa=hitS(x,n,uPA),sb=hitS(x,n,uPB);
-    if(min(sa,sb)<smax){col=sa<sb?planet(normalize(x+n*sa-uPA.xyz),n,g,0.):planet(normalize(x+n*sb-uPB.xyz),n,g,1.);done=true;break;}
-    glow+=halo(x,n,smax,uPA,vec3(.25,.45,1.),g)+halo(x,n,smax,uPB,vec3(1.,.55,.35),g);}
+    if(min(sa,sb)<smax){col=sa<sb?planet(normalize(x+n*sa-uPA.xyz),n,g,0.):planet(normalize(x+n*sb-uPB.xyz),n,g,2.);done=true;break;}
+    glow+=halo(x,n,smax,uPA,vec3(.25,.45,1.),g);}
    if(esc){col=sky(n,g);done=true;break;}
    x+=n*tau;t-=tau;sA+=tau;continue;
   }
@@ -474,7 +478,7 @@ function resize(){
 let L=120,curP='aSide';const T1=15,R=5;let TAIL=80;
 const st={route:true,tele:false,ae:true,bg:0,vm:3,dur:40,sig:3,dop:true,wall:false,ship:true,plan:true,play:true,ev:1.5,bl:.18,fov:90,anchor:'A',track:true};
 let T=0;
-function plan(){let Ta=30;if(st.vm*Ta>L)Ta=L/st.vm;const Tc=(L-st.vm*Ta)/st.vm,Tend=T1+2*Ta+Tc;return {Ta,Tc,Tend,Ttot:Tend+TAIL};}
+function plan(){let Ta=L>1e5?.4*L/st.vm:30;if(st.vm*Ta>L)Ta=L/st.vm;const Tc=(L-st.vm*Ta)/st.vm,Tend=T1+2*Ta+Tc;return {Ta,Tc,Tend,Ttot:Tend+TAIL};}
 let P=plan();
 function traj(t){
  let a=t-T1;const {Ta,Tc}=P,V=st.vm;if(a<=0)return [0,0];
@@ -498,7 +502,7 @@ const presets={
  bTele:{anchor:'B',mode:'orbit',dist:38,yaw:1.4,pitch:.18,fov:90,tele:true},
  far:{anchor:'far',mode:'orbit',dist:200,yaw:1.5,pitch:.2,fov:50}};
 function applyPreset(k){const p=presets[k];st.anchor=p.anchor;cam.mode=p.mode;curP=k;
- if(k==='far')p.dist=L<200?Math.max(45,L*1.3):200;
+ if(k==='far')p.dist=L>1e5?L*.7:L<200?Math.max(45,L*1.3):200;
  if(p.mode==='orbit'){cam.dist=p.dist;cam.yaw=p.yaw;cam.pitch=p.pitch;}else{cam.pos=[...p.pos];cam.fy=p.fy;cam.fp=p.fp;}
  const an=p.anchor==='A'?0:p.anchor==='B'?L:p.anchor==='far'?L/2:L,dB=Math.hypot(an-L,(p.dist||0)+(p.pos?Math.hypot(...p.pos):0));
  const fr=T/P.Ttot;TAIL=Math.max(70,dB+50);P=plan();T=fr*P.Ttot;
@@ -530,9 +534,9 @@ $('mode').onclick=()=>{
  else{const p=cam.pos,d=Math.hypot(...p)||1;cam.mode='orbit';cam.dist=Math.min(Math.max(d,3),1500);cam.yaw=Math.atan2(p[2],p[0]);cam.pitch=Math.asin(Math.max(-1,Math.min(1,p[1]/d)));}
  modeLabel();};
 document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>applyPreset(b.dataset.p));
-document.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{L=+b.dataset.l;
+document.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{L=b.dataset.l==='moon'?LMOON:+b.dataset.l;
  document.querySelectorAll('[data-l]').forEach(x=>x.classList.toggle('on',x===b));
- $('lHelp').textContent=`2点間の距離は ${fmtL(L)}（泡の半径の${L/R}倍）${L<=30?'（泡の直径の3倍ほど。巡航せずに加速してすぐ減速）':L<=120?'（加速と減速の間に短い巡航）':''}。`;
+ $('lHelp').textContent=L>1e5?`地球の高度400 km から月の上空500 km まで、${fmtL(L)}。光でも約1.3秒かかる距離です。加速と減速にそれぞれ全行程の2割を使います。`:`2点間の距離は ${fmtL(L)}（泡の半径の${L/R}倍）${L<=30?'（泡の直径の3倍ほど。巡航せずに加速してすぐ減速）':L<=120?'（加速と減速の間に短い巡航）':''}。`;
  const k=curP;applyPreset(k);});
 
 /* ---------- controls ---------- */
@@ -562,7 +566,7 @@ cv.addEventListener('pointermove',e=>{
  const k=.0045*st.fov/70;
  if(cam.mode==='orbit'){cam.yaw+=dx*k;cam.pitch=Math.max(-1.5,Math.min(1.5,cam.pitch+dy*k));}
  else{cam.fy+=dx*k;cam.fp=Math.max(-1.55,Math.min(1.55,cam.fp-dy*k));}});
-function zoom(dy){if(cam.mode==='orbit')cam.dist=Math.min(1500,Math.max(3,cam.dist*Math.exp(dy*.001)));else setFov(Math.min(120,Math.max(15,st.fov+dy*.03)));}
+function zoom(dy){if(cam.mode==='orbit')cam.dist=Math.min(L>1e5?3e7:1500,Math.max(3,cam.dist*Math.exp(dy*.001)));else setFov(Math.min(120,Math.max(1,st.fov+dy*.03)));}
 cv.addEventListener('wheel',e=>{e.preventDefault();zoom(e.deltaY);},{passive:false});
 const keys=new Set();
 addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'&&e.target.type!=='range'&&e.target.type!=='checkbox')return;keys.add(e.code);});
@@ -573,7 +577,7 @@ resize();applyPreset('aSide');
 
 /* ---------- images: where the ship is seen from (xo, lateral d) at time T ---------- */
 function images(xo,d,Tn){const hf=te=>te+Math.hypot(xo-traj(te)[0],d)-Tn,out=[];
- let t0=-L-100,h0=hf(t0);const n=500;
+ let t0=-L-100,h0=hf(t0);const n=L>1e5?3000:500;
  for(let i=1;i<=n;i++){const t1=-L-100+(Tn+L+100)*i/n,h1=hf(t1);if(h0<0&&h1>=0||h0>0&&h1<=0){const te=t0+(t1-t0)*h0/(h0-h1);out.push({te,x:traj(te)[0]});}t0=t1;h0=h1;}
  return out;}
 /* ---------- spacetime diagram ---------- */
@@ -632,9 +636,12 @@ const th=x=>Math.tanh(Math.max(-15,Math.min(15,x)));
 const sunD=norm([.35,.6,.72]);
 /* real scale: 1 unit = 25 m (ship ~105 m). Earth-size planet 400 km below the route, Moon-size body 384,400 km away */
 const UM=25,RE=6371e3/UM,HA=400e3/UM,RM=1737e3/UM,DM=384400e3/UM,md=norm([.6,.25,-.75]);
-const PA=[60,-(RE+HA),0,RE],PB=[md[0]*DM,md[1]*DM,md[2]*DM,RM];
+const PA=[60,-(RE+HA),0,RE],HM=500e3/UM;
+/* moon route: arrival point 500 km above the moon, Earth-moon centre distance 384,400 km */
+const LMOON=Math.round(60+Math.sqrt(DM*DM-Math.pow(RE+HA-RM-HM,2)));
+const PB=()=>L>1e5?[L,-(RM+HM),0,RM]:[md[0]*DM,md[1]*DM,md[2]*DM,RM];
 const fmtL=u=>{const m=u*UM;return m<1000?`${Math.round(m)} m`:m<1e6?`${(m/1000).toFixed(m<1e4?2:1)} km`:`${Math.round(m/1000).toLocaleString()} km`;};
-const fmtT=u=>{const ns=u*UM/0.299792458;return ns<1000?`${ns.toFixed(0)} ns`:`${(ns/1000).toFixed(ns<1e4?2:1)} μs`;};
+const fmtT=u=>{const ns=u*UM/0.299792458;return ns<1e3?`${ns.toFixed(0)} ns`:ns<1e6?`${(ns/1e3).toFixed(ns<1e4?2:1)} μs`:ns<1e9?`${(ns/1e6).toFixed(ns<1e7?2:1)} ms`:`${(ns/1e9).toFixed(3)} s`;};
 let lastSTD={xs:0,v:0,cam:null},fovS=90,evS=2,last=performance.now(),fpsT=0,fpsN=0,fps=0,simT=0,aev=2,fc0=0,rb=null;
 function frame(now){const dt=Math.min(.1,(now-last)/1000);last=now;if(!exporting){tick(dt,null);if(rec)compose(cw,chh,recSTD);}requestAnimationFrame(frame);}
 function tick(dt,ex){
@@ -653,7 +660,7 @@ function tick(dt,ex){
  if(st.anchor!=='ship'){const cp=b.pos;roots=images(cp[0],Math.hypot(cp[1],cp[2]),T).map(o=>o.x);
   if(roots.length)trackX=roots[roots.length-1];b=camBasis(xs);}
  const teleOn=st.tele&&st.anchor!=='ship',dI=Math.hypot(b.pos[0]-trackX,b.pos[1],b.pos[2]);
- const fT=teleOn?Math.min(st.fov,Math.max(1.2,2*Math.atan(9/Math.max(dI,1e-3))*180/Math.PI)):st.fov;
+ const fT=teleOn?Math.min(st.fov,Math.max(.002,2*Math.atan(9/Math.max(dI,1e-3))*180/Math.PI)):st.fov;
  fovS=Math.abs(fT-fovS)<.01?fT:fovS+(fT-fovS)*Math.min(1,dt*3);
  const tan=Math.tan(fovS*Math.PI/360);
  { const D=st.anchor!=='ship'?dI:(cam.mode==='orbit'?cam.dist:Math.max(1,Math.hypot(...cam.pos)));
@@ -682,12 +689,14 @@ function tick(dt,ex){
   gl.bindFramebuffer(gl.FRAMEBUFFER,hdr.f);gl.viewport(0,0,hdr.w,hdr.h);gl.useProgram(S.p);const u=S.u;
   const jit=acc>0?[halton(acc,2)-.5,halton(acc,3)-.5]:[0,0];
   gl.uniform2f(u.uRes,hdr.w,hdr.h);gl.uniform2f(u.uJit,jit[0],jit[1]);
-  gl.uniform3fv(u.uCam,b.pos);gl.uniformMatrix3fv(u.uRot,false,b.m);gl.uniform1f(u.uTan,tan);
+  const O=b.pos[0];gl.uniform3f(u.uCam,0,b.pos[1],b.pos[2]);gl.uniformMatrix3fv(u.uRot,false,b.m);gl.uniform1f(u.uTan,tan);
   gl.uniform1f(u.uR,R);gl.uniform1f(u.uSig,st.sig);
-  gl.uniform1f(u.uT,T);gl.uniform1f(u.uT1,T1);gl.uniform1f(u.uTa,P.Ta);gl.uniform1f(u.uTc,P.Tc);gl.uniform1f(u.uVm,st.vm);gl.uniform1f(u.uL,L);
+  { const T2=T1+P.Ta,T3=T2+P.Tc,Ac=Math.min(Math.max(T,T2),T3);
+    gl.uniform1f(u.uB1,T1-T);gl.uniform1f(u.uB3,T3-T);gl.uniform1f(u.uAc,Ac-T);gl.uniform1f(u.uTa,P.Ta);gl.uniform1f(u.uVm,st.vm);
+    gl.uniform1f(u.uX0,-O);gl.uniform1f(u.uXc,traj(Ac)[0]-O);gl.uniform1f(u.uX3,traj(T3)[0]-O);gl.uniform1f(u.uXL,L-O);gl.uniform1f(u.uTick,L/12); }
   gl.uniform1f(u.uDop,st.dop?1:0);gl.uniform1f(u.uShip,st.ship?1:0);gl.uniform1f(u.uPlan,st.plan?1:0);gl.uniform1f(u.uWall,st.wall?1:0);
   gl.uniform1f(u.uTime,simT);gl.uniform1f(u.uBg,st.bg);gl.uniform1f(u.uObsB,beta);gl.uniform1f(u.uRoute,st.route?1:0);gl.uniform1f(u.uPix,2*tan/hdr.h);
-  gl.uniform4f(u.uPA,...PA);gl.uniform4f(u.uPB,...PB);gl.uniform3fv(u.uSun,sunD);
+  gl.uniform4f(u.uPA,PA[0]-O,PA[1],PA[2],PA[3]);const pb=PB();gl.uniform4f(u.uPB,pb[0]-O,pb[1],pb[2],pb[3]);gl.uniform3fv(u.uSun,sunD);
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,plT);gl.uniform1i(u.uPl,0);
   if(acc>0){gl.enable(gl.BLEND);gl.blendFunc(gl.CONSTANT_ALPHA,gl.ONE_MINUS_CONSTANT_ALPHA);gl.blendColor(0,0,0,1/(acc+1));}else gl.disable(gl.BLEND);
   quad();gl.disable(gl.BLEND);acc++;}
