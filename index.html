@@ -43,8 +43,8 @@ h2:first-child{margin-top:0}
 .row label{font-size:14px}
 .row output{font-variant-numeric:tabular-nums;color:var(--acc);font-size:14px;white-space:nowrap}
 .row input[type=range]{grid-column:1/-1;width:100%;height:28px;accent-color:var(--acc)}
-.sel{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;margin:8px 0;font-size:14px}
-.sel select{font:inherit;font-size:14px;color:var(--ink);background:rgba(160,180,230,.08);border:1px solid var(--line);border-radius:8px;min-height:40px;padding:0 8px}
+.sel{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:8px;align-items:center;margin:8px 0;font-size:14px}
+.sel select{width:100%;font:inherit;font-size:14px;color:var(--ink);background:rgba(160,180,230,.08);border:1px solid var(--line);border-radius:8px;min-height:40px;padding:0 8px}
 .sel option{background:#10131b}
 #dl[hidden]{display:none!important}
 .chk{display:flex;align-items:center;gap:10px;min-height:36px;font-size:14px;cursor:pointer}
@@ -97,7 +97,8 @@ details p{margin:6px 0}
  <div class="row"><label for="tl">時刻</label><output id="tlo"></output><input id="tl" type="range" min="0" max="1" step="0.0005" value="0"></div>
  <div class="btns"><button id="play">一時停止</button><button id="restart">最初から</button></div>
  <div class="row"><label for="vm">巡航速度</label><output id="vmo"></output><input id="vm" type="range" min="0.2" max="6" step="0.05" value="3"></div>
- <div class="row"><label for="dur">旅程全体の再生時間</label><output id="duro"></output><input id="dur" type="range" min="10" max="180" step="1" value="40"></div>
+ <div class="sel"><label for="pm">再生の進め方</label><select id="pm"><option value="auto" selected>自動（近くの出来事はゆっくり）</option><option value="const">一定の速さ</option></select></div>
+ <div class="row"><label for="dur">旅程全体の再生時間（一定のとき）／ゆっくりさ（自動のとき）</label><output id="duro"></output><input id="dur" type="range" min="10" max="180" step="1" value="40"></div>
  <div class="btns" style="margin-top:6px"><button data-l="30">超短距離</button><button data-l="120" class="on">短距離</button><button data-l="600">長距離</button><button data-l="moon">月まで</button></div>
  <p class="help"><span id="lHelp">2点間の距離は 3.00 km（泡の半径の24倍）（加速と減速の間に短い巡航）。</span>到着後は、その視点に到着の光が届くまで時間を残しています。出発前と到着後は泡が止まっていて、時空は平坦です。加速・減速中の計量の時間変化もそのまま積分しています。</p>
 
@@ -140,7 +141,7 @@ details p{margin:6px 0}
  <div class="sel"><label for="exLen">長さ</label><select id="exLen"><option value="all" selected>旅程の最初から最後まで</option><option value="end">いまから旅程の終わりまで</option><option value="10">10 秒</option><option value="20">20 秒</option><option value="40">40 秒</option></select></div>
  <label class="chk"><input type="checkbox" id="exSTD" checked>時空図を動画に重ねる（左上）</label>
  <div class="btns"><button id="exBtn" class="wide">高画質で書き出し（MP4）</button><button id="recBtn" class="wide">見たままを録画（WebM）</button></div>
- <p class="help" id="exMsg">MP4 はいまの視点と設定のまま、時刻を1コマずつ進めて描き直します。描画が重くても動画はなめらかになります。再生速度は「旅程全体の再生時間」に合わせます。</p>
+ <p class="help" id="exMsg">MP4 はいまの視点と設定のまま、時刻を1コマずつ進めて描き直します。描画が重くても動画はなめらかになります。再生の進め方（自動／一定）もそのまま反映します。自動のときは「旅程の終わりまで」で止まります（最長10分）。</p>
  <a id="dl" hidden style="display:block;color:var(--acc);font-size:13px;margin-top:6px;word-break:break-all"></a>
 
  <h2>カメラの露出と画質</h2>
@@ -476,9 +477,9 @@ function resize(){
 
 /* ---------- journey ---------- */
 let L=120,curP='aSide';const T1=15,R=5;let TAIL=80;
-const st={route:true,tele:false,ae:true,bg:0,vm:3,dur:40,sig:3,dop:true,wall:false,ship:true,plan:true,play:true,ev:1.5,bl:.18,fov:90,anchor:'A',track:true};
+const st={pm:'auto',route:true,tele:false,ae:true,bg:0,vm:3,dur:40,sig:3,dop:true,wall:false,ship:true,plan:true,play:true,ev:1.5,bl:.18,fov:90,anchor:'A',track:true};
 let T=0;
-function plan(){let Ta=L>1e5?.4*L/st.vm:30;if(st.vm*Ta>L)Ta=L/st.vm;const Tc=(L-st.vm*Ta)/st.vm,Tend=T1+2*Ta+Tc;return {Ta,Tc,Tend,Ttot:Tend+TAIL};}
+function plan(){let Ta=30;if(st.vm*Ta>L)Ta=L/st.vm;const Tc=(L-st.vm*Ta)/st.vm,Tend=T1+2*Ta+Tc;return {Ta,Tc,Tend,Ttot:Tend+TAIL};}
 let P=plan();
 function traj(t){
  let a=t-T1;const {Ta,Tc}=P,V=st.vm;if(a<=0)return [0,0];
@@ -536,7 +537,7 @@ $('mode').onclick=()=>{
 document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>applyPreset(b.dataset.p));
 document.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{L=b.dataset.l==='moon'?LMOON:+b.dataset.l;
  document.querySelectorAll('[data-l]').forEach(x=>x.classList.toggle('on',x===b));
- $('lHelp').textContent=L>1e5?`地球の高度400 km から月の上空500 km まで、${fmtL(L)}。光でも約1.3秒かかる距離です。加速と減速にそれぞれ全行程の2割を使います。`:`2点間の距離は ${fmtL(L)}（泡の半径の${L/R}倍）${L<=30?'（泡の直径の3倍ほど。巡航せずに加速してすぐ減速）':L<=120?'（加速と減速の間に短い巡航）':''}。`;
+ $('lHelp').textContent=L>1e5?`地球の高度400 km から月の上空500 km まで、${fmtL(L)}。光でも約1.3秒かかる距離です。加速と減速は出発点・到着点のすぐそばで一気に行います。再生の進め方を「自動」にすると、近くで何か起きているときだけゆっくり再生されます。`:`2点間の距離は ${fmtL(L)}（泡の半径の${L/R}倍）${L<=30?'（泡の直径の3倍ほど。巡航せずに加速してすぐ減速）':L<=120?'（加速と減速の間に短い巡航）':''}。`;
  const k=curP;applyPreset(k);});
 
 /* ---------- controls ---------- */
@@ -551,6 +552,7 @@ for(const k of ['route','tele','ae','dop','wall','ship','plan','track'])$(k).add
 $('play').onclick=()=>{st.play=!st.play;$('play').textContent=st.play?'一時停止':'再生';$('play').classList.toggle('on',!st.play);};
 $('restart').onclick=()=>{T=0;};
 $('tl').addEventListener('input',e=>{T=+e.target.value*P.Ttot;});
+$('pm').addEventListener('change',e=>st.pm=e.target.value);
 document.querySelectorAll('[data-bg]').forEach(b=>b.onclick=()=>{st.bg=+b.dataset.bg;document.querySelectorAll('[data-bg]').forEach(x=>x.classList.toggle('on',x===b));});
 $('show').onclick=()=>$('panel').classList.remove('hide');
 const hideBtn=document.createElement('button');hideBtn.textContent='パネルを閉じる';hideBtn.style.marginTop='14px';hideBtn.style.width='100%';
@@ -577,8 +579,12 @@ resize();applyPreset('aSide');
 
 /* ---------- images: where the ship is seen from (xo, lateral d) at time T ---------- */
 function images(xo,d,Tn){const hf=te=>te+Math.hypot(xo-traj(te)[0],d)-Tn,out=[];
- let t0=-L-100,h0=hf(t0);const n=L>1e5?3000:500;
- for(let i=1;i<=n;i++){const t1=-L-100+(Tn+L+100)*i/n,h1=hf(t1);if(h0<0&&h1>=0||h0>0&&h1<=0){const te=t0+(t1-t0)*h0/(h0-h1);out.push({te,x:traj(te)[0]});}t0=t1;h0=h1;}
+ /* emission times te = Tn - s, sampled geometrically in s so events just behind 'now' are resolved even on the 384,000 km route */
+ const S=Tn+L+100,smin=Math.min(1e-3,S),n=900,q=Math.pow(S/smin,1/n);
+ let t0=-L-100,h0=hf(t0);
+ for(let i=n;i>=0;i--){const t1=i===0?Tn:Tn-smin*Math.pow(q,i),h1=hf(t1);
+  if(h0<0&&h1>=0||h0>0&&h1<=0){let a=t0,b=t1,ha=h0;for(let k=0;k<30;k++){const m=.5*(a+b),hm=hf(m);if(ha<0===hm<0){a=m;ha=hm;}else b=m;}const te=.5*(a+b);out.push({te,x:traj(te)[0]});}
+  t0=t1;h0=h1;}
  return out;}
 /* ---------- spacetime diagram ---------- */
 const sc=$('stdC'),sx=sc.getContext('2d');
@@ -642,6 +648,12 @@ const LMOON=Math.round(60+Math.sqrt(DM*DM-Math.pow(RE+HA-RM-HM,2)));
 const PB=()=>L>1e5?[L,-(RM+HM),0,RM]:[md[0]*DM,md[1]*DM,md[2]*DM,RM];
 const fmtL=u=>{const m=u*UM;return m<1000?`${Math.round(m)} m`:m<1e6?`${(m/1000).toFixed(m<1e4?2:1)} km`:`${Math.round(m/1000).toLocaleString()} km`;};
 const fmtT=u=>{const ns=u*UM/0.299792458;return ns<1e3?`${ns.toFixed(0)} ns`:ns<1e6?`${(ns/1e3).toFixed(ns<1e4?2:1)} μs`:ns<1e9?`${(ns/1e6).toFixed(ns<1e7?2:1)} ms`:`${(ns/1e9).toFixed(3)} s`;};
+let autoD=1e9,vApp=1,lastImg=null,lastImgT=0;
+/* auto playback: the newest visible image of the ship should sweep across the view at a steady angular pace,
+   so simulated time per real second = distance to it / (its apparent speed x a few seconds) */
+const simRate=()=>{if(st.pm!=='auto')return P.Ttot/st.dur;
+ if(st.anchor==='ship'){const a=T-T1,busy=a<P.Ta+10||(a>P.Ta+P.Tc-10&&a<2*P.Ta+P.Tc+10);return busy?P.Ta/(4*(st.dur/40)):Math.max(P.Ttot/st.dur,P.Ttot/(8*(st.dur/40)));}
+ const r=Math.max(autoD,15)/(2.5*(st.dur/40)*Math.max(vApp,1e-3));return Math.min(Math.max(r,2),P.Ttot/8);};
 let lastSTD={xs:0,v:0,cam:null},fovS=90,evS=2,last=performance.now(),fpsT=0,fpsN=0,fps=0,simT=0,aev=2,fc0=0,rb=null;
 function frame(now){const dt=Math.min(.1,(now-last)/1000);last=now;if(!exporting){tick(dt,null);if(rec)compose(cw,chh,recSTD);}requestAnimationFrame(frame);}
 function tick(dt,ex){
@@ -652,13 +664,26 @@ function tick(dt,ex){
   if(keys.has('KeyW'))ad(fw,sp);if(keys.has('KeyS'))ad(fw,-sp);if(keys.has('KeyD'))ad(rt,sp);if(keys.has('KeyA'))ad(rt,-sp);
   if(keys.has('KeyE'))ad([0,1,0],sp);if(keys.has('KeyQ'))ad([0,1,0],-sp);
   for(let i=0;i<3;i++)cam.pos[i]+=mv[i];}
- if(st.play||ex){T+=dt*P.Ttot/st.dur;simT+=dt;$('tl').value=Math.min(1,T/P.Ttot);}
+ if(st.play||ex){
+  let dT=dt*simRate();
+  if(st.pm==='auto'&&st.anchor!=='ship'){
+   /* step-size control: never let any visible image of the ship jump by more than a small angle per frame */
+   const cp=camBasis(traj(T)[0]).pos,d2=x=>Math.hypot(cp[0]-x,cp[1],cp[2]),I=t=>images(cp[0],Math.hypot(cp[1],cp[2]),t).map(o=>o.x);
+   const r0=I(T),k=st.dur/40;dT=dt*P.Ttot/(8*k);
+   for(let i=0;i<40;i++){const r1=I(T+dT);let ok=r1.length===r0.length;
+    if(ok)for(let j=0;j<r0.length;j++){if(Math.abs(r1[j]-r0[j])>.15*dt/k*Math.max(d2(r0[j]),15)){ok=false;break;}}
+    if(ok||dT<1e-4)break;dT*=.5;}}
+  T+=dT;simT+=dt;$('tl').value=Math.min(1,T/P.Ttot);}
  const [xs,v]=traj(T);
  $('tlo').textContent='t = '+fmtT(T);
  let b=camBasis(xs);
  let roots=[];
  if(st.anchor!=='ship'){const cp=b.pos;roots=images(cp[0],Math.hypot(cp[1],cp[2]),T).map(o=>o.x);
-  if(roots.length)trackX=roots[roots.length-1];b=camBasis(xs);}
+  if(roots.length)trackX=roots[roots.length-1];b=camBasis(xs);
+  const dx=x=>Math.hypot(cp[0]-x,cp[1],cp[2]);autoD=roots.length?Math.min(...roots.map(dx)):dx(xs);
+  const ni=roots.length?roots[roots.length-1]:null;
+  if(ni!==null&&lastImg!==null&&T>lastImgT&&T-lastImgT<P.Ttot*.05)vApp=.7*vApp+.3*Math.abs(ni-lastImg)/(T-lastImgT);else if(!(T>lastImgT))vApp=1;
+  lastImg=ni;lastImgT=T;}
  const teleOn=st.tele&&st.anchor!=='ship',dI=Math.hypot(b.pos[0]-trackX,b.pos[1],b.pos[2]);
  const fT=teleOn?Math.min(st.fov,Math.max(.002,2*Math.atan(9/Math.max(dI,1e-3))*180/Math.PI)):st.fov;
  fovS=Math.abs(fT-fovS)<.01?fT:fovS+(fT-fovS)*Math.min(1,dt*3);
@@ -756,9 +781,10 @@ $('exBtn').onclick=async()=>{
  if(!('VideoEncoder' in window)){$('exMsg').textContent='このブラウザは WebCodecs に対応していないため MP4 書き出しができません。「見たままを録画」を使ってください。';return;}
  const [w,h]=$('exRes').value.split('x').map(Number),fps=+$('exFps').value,spp=+$('exQ').value,lenV=$('exLen').value;
  if(lenV==='all')T=0;
- const rate=P.Ttot/st.dur,secs=lenV==='all'?st.dur:lenV==='end'?(P.Ttot-T)/rate:+lenV;
- if(!(secs>.05)){$('exMsg').textContent='いまの時刻はもう旅程の終わりを過ぎています。「旅程の最初から最後まで」か秒数を選んでください。';return;}
- const N=Math.round(secs*fps),withSTD=$('exSTD').checked;
+ const auto=st.pm==='auto';
+ const rate=P.Ttot/st.dur,secs=lenV==='all'?(auto?600:st.dur):lenV==='end'?(auto?600:(P.Ttot-T)/rate):+lenV;
+ if(lenV==='end'&&T>=P.Ttot||!(secs>.05)){$('exMsg').textContent='いまの時刻はもう旅程の終わりを過ぎています。「旅程の最初から最後まで」か秒数を選んでください。';return;}
+ const N=Math.round(secs*fps),withSTD=$('exSTD').checked,untilEnd=st.pm==='auto'&&(lenV==='all'||lenV==='end');
  try{await loadMuxer();}catch(e){$('exMsg').textContent=e.message;return;}
  let cfg={codec:'avc1.640033',width:w,height:h,bitrate:Math.round(w*h*fps*.2),framerate:fps};
  if(!(await VideoEncoder.isConfigSupported(cfg)).supported){cfg.codec='avc1.4d0033';if(!(await VideoEncoder.isConfigSupported(cfg)).supported){$('exMsg').textContent='この解像度の H.264 エンコードに対応していません。解像度を下げてください。';return;}}
@@ -766,12 +792,12 @@ $('exBtn').onclick=async()=>{
  let encErr=null;const enc=new VideoEncoder({output:(c,m)=>muxer.addVideoChunk(c,m),error:e=>encErr=e});enc.configure(cfg);
  exporting=true;exCancel=false;exportRes={w,h};resize();$('exBtn').textContent='書き出しを中止';$('dl').hidden=true;
  const t0=performance.now();
- for(let k=0;k<N&&!exCancel&&!encErr;k++){
+ for(let k=0;k<N&&!exCancel&&!encErr&&!(untilEnd&&T>=P.Ttot);k++){
   tick(1/fps,{spp});
   const vf=new VideoFrame(compose(w,h,withSTD),{timestamp:Math.round(k*1e6/fps),duration:Math.round(1e6/fps)});
   enc.encode(vf,{keyFrame:k%(fps*2)===0});vf.close();
   const el=(performance.now()-t0)/1000,eta=el/(k+1)*(N-k-1);
-  $('exMsg').textContent=`書き出し中… ${k+1}/${N} フレーム（残り約 ${Math.ceil(eta)} 秒）`;
+  $('exMsg').textContent=untilEnd?`書き出し中… ${k+1} フレーム（旅程の ${Math.min(100,T/P.Ttot*100).toFixed(0)}%）`:`書き出し中… ${k+1}/${N} フレーム（残り約 ${Math.ceil(eta)} 秒）`;
   await new Promise(r=>setTimeout(r,enc.encodeQueueSize>6?20:0));}
  try{await enc.flush();}catch(e){encErr=encErr||e;}
  exporting=false;exportRes=null;resize();$('exBtn').textContent='高画質で書き出し（MP4）';
