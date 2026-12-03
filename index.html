@@ -657,7 +657,10 @@ $('mode').onclick=()=>{
  else{const p=cam.pos,d=Math.hypot(...p)||1;cam.mode='orbit';cam.dist=Math.min(Math.max(d,3),1500);cam.yaw=Math.atan2(p[2],p[0]);cam.pitch=Math.asin(Math.max(-1,Math.min(1,p[1]/d)));}
  modeLabel();};
 document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>applyPreset(b.dataset.p));
-document.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{L=b.dataset.l==='moon'?LMOON:+b.dataset.l;
+/* acceleration settings are kept separately for the moon route (default: 100 μs) and the short routes */
+const accSet={near:{acc:'prop',lt:0.398},moon:{acc:'t',lt:2}};
+document.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{const wasM=L>1e5;L=b.dataset.l==='moon'?LMOON:+b.dataset.l;const isM=L>1e5;
+ if(wasM!==isM){accSet[wasM?'moon':'near']={acc:st.acc,lt:st.lt};const a=accSet[isM?'moon':'near'];st.acc=a.acc;st.lt=a.lt;$('accm').value=a.acc;$('lt').value=a.lt;}
  document.querySelectorAll('[data-l]').forEach(x=>x.classList.toggle('on',x===b));
  $('lHelp').textContent=L>1e5?`地球の高度400 km から月の上空500 km まで、${fmtL(L)}。光でも約1.3秒かかる距離です。再生の進め方を「自動」にすると、近くで何か起きているときだけゆっくり再生されます。`:`2点間の距離は ${fmtL(L)}（泡の半径の${L/R}倍）${L<=30?'（泡の直径の3倍ほど。巡航せずに加速してすぐ減速）':L<=120?'（加速と減速の間に短い巡航）':''}。`;
  const k=curP;applyPreset(k);accInfo();});
@@ -678,7 +681,7 @@ $('pm').addEventListener('change',e=>st.pm=e.target.value);
 function sup(n){return String(n).replace(/[-0-9]/g,c=>'⁻⁰¹²³⁴⁵⁶⁷⁸⁹'['-0123456789'.indexOf(c)]);}
 function fmtG(g){return g<1e4?`${g<10?g.toFixed(1):Math.round(g).toLocaleString()} g`:`${(g/Math.pow(10,Math.floor(Math.log10(g)))).toFixed(1)}×10${sup(Math.floor(Math.log10(g)))} g`;}
 function fmtS(t){return t<1e-6?`${(t*1e9).toFixed(1)} ns`:t<1e-3?`${(t*1e6).toFixed(2)} μs`:t<1?`${(t*1e3).toFixed(1)} ms`:t<3600?`${t.toFixed(1)} 秒`:t<86400*2?`${(t/3600).toFixed(1)} 時間`:t<86400*730?`${(t/86400).toFixed(0)} 日`:`${(t/86400/365.25).toFixed(1)} 年`;}
-function fmtUs(t){const u=t*1e6,v=u<10?u.toFixed(2):u<100?u.toFixed(1):Math.round(u).toLocaleString();return `${v} μs`+(u>=1000?`（${fmtS(t)}）`:'');}
+function fmtUs(t){const u=Number((t*1e6).toPrecision(4)),v=u<10?u.toFixed(2):u<100?u.toFixed(1):Math.round(u).toLocaleString();return `${v} μs`+(u>=1000?`（${fmtS(t)}）`:'');}
 function accInfo(){const ts=P.Ta*TU,ga=st.vm*CL/ts/9.80665,want=Math.pow(10,st.lt)*1e-6;
  $('gRow').hidden=st.acc!=='t';$('lgo').textContent=fmtUs(want);
  $('accInfo').textContent=`いまの加速：0→${st.vm.toFixed(2)}c を ${fmtUs(ts)} で（減速も同じ）。加速度にすると平均 ${fmtG(ga)}（ピーク ${fmtG(ga*1.5)}）。`+(st.acc==='t'&&ts<want*.99?`指定した時間ではこの距離の中で加速と減速が収まらないため、${fmtUs(ts)} に短くしています（指定どおりなら加減速だけで ${fmtL(st.vm*want/TU)} 必要）。`:'');}
