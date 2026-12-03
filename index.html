@@ -654,7 +654,7 @@ function drawHUD(b,tan){
  const n=hudImgs.length;
  hudImgs.forEach((o,i)=>{
   const d=[o.x-b.pos[0],-b.pos[1],-b.pos[2]],z=dot(d,fw),X=dot(d,rt),Y=dot(d,up),dist=Math.hypot(...d);
-  const ago=(T-o.te)*TU,us=ago*1e6,lab=[`船の像${n>1?' '+String.fromCharCode(65+i):''}`,`距離 ${fmtL(dist)}`,`${us<10?us.toFixed(3):us<1000?us.toFixed(1):Math.round(us).toLocaleString()} μs 前の姿`];
+  const ago=(T-o.te)*TU,us=ago*1e6,lab=[`船の像${n>1?' '+String.fromCharCode(65+i):''}`,`距離 ${fmtL(dist)}`,`${fmtS(ago)} 前の姿`];
   let px=W/2+X/(Math.max(z,1e-9)*tan)*h2,py=h2-Y/(Math.max(z,1e-9)*tan)*h2;
   const on=z>0&&px>=0&&px<=W&&py>=0&&py<=H;
   if(on){const sz=Math.max(26*k,Math.min(H*.45,4.4/z/tan*h2*1.25)),hs=sz/2,c=Math.min(hs*.45,16*k);
