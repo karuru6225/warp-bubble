@@ -93,7 +93,7 @@ details p{margin:6px 0}
  <div class="std-l"><span><i style="background:#e8ecf4"></i>船（光速未満）</span><span><i style="background:#ff8a5c"></i>船（超光速）</span><span><i style="background:#6fa8ff"></i>出発点に届く光</span><span><i style="background:#6fdc9a"></i>到着点に届く光</span><span><i style="background:#ffd75e"></i>いまのカメラに届く光</span><span>● 見えている像</span></div>
 </div>
 <div class="scale" id="scale"><div class="bar" id="sbar"></div><span id="stext"></span><small>縮尺 1単位＝25 m（船の全長 約105 m）</small></div>
-<div class="hud"><div class="v" id="vread">0.00<small>c</small></div><div class="note" id="note"></div><div class="obs" id="obs"></div><div class="st" id="stat"></div></div>
+<div class="hud"><div class="v" id="vread">0.00<small>c</small></div><div class="note" id="note"></div><div class="obs" id="obs"></div><div class="st" id="slow"></div><div class="st" id="stat"></div></div>
 
 <aside class="panel" id="panel">
  <h2>旅程：出発点（ワープイン）→ 到着点（ワープアウト）</h2>
@@ -691,7 +691,7 @@ const LMOON=Math.round(60+Math.sqrt(DM*DM-Math.pow(RE+HA-RM-HM,2)));
 const PB=()=>L>1e5?[L,-(RM+HM),0,RM]:[md[0]*DM,md[1]*DM,md[2]*DM,RM];
 const fmtL=u=>{const m=u*UM;return m>9.4607e14?`${(m/9.4607e15).toFixed(m<9.4607e15?2:1)} 光年`:m<1000?`${Math.round(m)} m`:m<1e6?`${(m/1000).toFixed(m<1e4?2:1)} km`:`${Math.round(m/1000).toLocaleString()} km`;};
 const fmtT=u=>{const ns=u*UM/0.299792458;return ns<1e3?`${ns.toFixed(0)} ns`:ns<1e6?`${(ns/1e3).toFixed(ns<1e4?2:1)} μs`:ns<1e9?`${(ns/1e6).toFixed(ns<1e7?2:1)} ms`:`${(ns/1e9).toFixed(3)} s`;};
-let autoD=1e9,vApp=1,lastImg=null,lastImgT=0;
+let slowL=null,autoD=1e9,vApp=1,lastImg=null,lastImgT=0;
 /* auto playback: the newest visible image of the ship should sweep across the view at a steady angular pace,
    so simulated time per real second = distance to it / (its apparent speed x a few seconds) */
 const simRate=()=>P.Ttot/st.dur;
@@ -726,9 +726,13 @@ function tick(dt,ex){
     if(r1.length!==r0.length)ok=dT<=allow;
     else{ok=true;for(let j=0;j<r0.length;j++)if(cross(r0[j],r1[j])&&Math.abs(r1[j]-r0[j])>allow){ok=false;break;}}
     if(ok||dT<1e-6)break;dT*=.5;}}
-  T+=dT;simT+=dt;$('tl').value=Math.min(1,T/P.Ttot);}
+  T+=dT;simT+=dt;$('tl').value=Math.min(1,T/P.Ttot);
+  if(dT>0&&dt>0){const l=Math.log10(dt/(dT*TU));slowL=slowL===null||Math.abs(l-slowL)>3?l:slowL+(l-slowL)*Math.min(1,dt*6);}}
+ else slowL=null;
  const [xs,v]=traj(T);
  $('tlo').textContent='t = '+fmtT(T);
+ { const n=slowL===null?null:Math.pow(10,slowL);
+   $('slow').textContent=n===null?'一時停止中':`再生速度：実時間の 1/${n<1e4?n.toFixed(n<10?1:0):(()=>{const e=Math.floor(Math.log10(n));return (n/Math.pow(10,e)).toFixed(1)+'×10'+sup(e);})()}（再生1秒 = 実時間 ${fmtT(1/n/TU)}）`+(st.pm==='auto'?' ・自動':''); }
  let b=camBasis(xs);
  let roots=[];
  if(st.anchor!=='ship'){const cp=b.pos;roots=images(cp[0],Math.hypot(cp[1],cp[2]),T).map(o=>o.x);
