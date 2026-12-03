@@ -196,16 +196,18 @@ float vn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
  return mix(mix(mix(h13(i),h13(i+vec3(1,0,0)),f.x),mix(h13(i+vec3(0,1,0)),h13(i+vec3(1,1,0)),f.x),f.y),
  mix(mix(h13(i+vec3(0,0,1)),h13(i+vec3(1,0,1)),f.x),mix(h13(i+vec3(0,1,1)),h13(i+vec3(1,1,1)),f.x),f.y),f.z);}
 float fbm(vec3 p){float a=.5,s=0.;for(int i=0;i<5*uK;i++){s+=a*vn(p);p=p*2.03+vec3(1.7,9.2,3.1);a*=.5;}return s;}
+/* sky fbm: octave count follows the pixel size, so zooming in keeps revealing finer structure (fq = base frequency per radian) */
+float fbmS(vec3 p,float fq){float a=.5,s=0.,n=0.;for(int i=0;i<14*uK;i++){if(i>=5&&fq*uPix>.6)break;float k=i<5?1.:clamp(1.5-fq*uPix*2.,0.,1.);s+=a*k*vn(p);n+=a*(1.-k)*.5;p=p*2.03+vec3(1.7,9.2,3.1);a*=.5;fq*=2.03;}return s+n;}
 float gl3(float x,float m,float a,float b){float t=(x-m)/(x<m?a:b);return exp(-.5*t*t);}
 vec3 lineRGB(float l){vec3 X=vec3(1.056*gl3(l,599.8,37.9,31.)+.362*gl3(l,442.,16.,26.7)-.065*gl3(l,501.1,20.4,26.2),
  .821*gl3(l,568.8,46.9,40.5)+.286*gl3(l,530.9,16.3,31.1),1.217*gl3(l,437.,11.8,36.)+.681*gl3(l,459.,26.,13.8));
  return max(mat3(3.2406,-.9689,.0557,-1.5372,1.8758,-.204,-.4986,.0415,1.057)*X,0.);}
 vec3 galaxy(vec3 d,float g,out float mw){
  float lat=asin(clamp(dot(d,GN),-1.,1.));float dc=acos(clamp(dot(d,GC),-1.,1.));float lon=atan(dot(d,GE),dot(d,GC));
- float n1=fbm(d*3.5),n2=fbm(d*9.+4.);
+ float n1=fbmS(d*3.5,3.5),n2=fbmS(d*9.+4.,9.);
  float band=exp(-lat*lat/.022),thick=exp(-lat*lat/.12),bul=exp(-dc*dc/.16)*exp(-lat*lat/.05);
  float arm=.55+.45*cos(lon*.5);
- float dust=smoothstep(.42,.7,fbm(d*6.+11.)+.15*n2)*exp(-lat*lat/.006);
+ float dust=smoothstep(.42,.7,fbmS(d*6.+11.,6.)+.15*n2)*exp(-lat*lat/.006);
  float I=(band*(.25+1.2*n1*n1)*arm*.035+thick*.003*(.5+n2)+bul*.09*(.6+.6*n2))*(1.-.9*dust);
  mw=.5+1.5*band*arm+bul;
  float T=mix(7000.,4200.,clamp(bul*1.5+dust*.3,0.,1.));
@@ -229,7 +231,7 @@ vec3 nebula(vec3 d,float g){
  float a1=acos(clamp(dot(d,normalize(vec3(.55,.2,.81))),-1.,1.)),a2=acos(clamp(dot(d,normalize(vec3(.8,.45,-.4))),-1.,1.));
  float m1=exp(-a1*a1/.03),m2=exp(-a2*a2/.012);
  if(m1+m2<1e-3)return vec3(0);
- float f1=m1*pow(fbm(d*14.+2.),3.)*3.,f2=m2*pow(fbm(d*22.+7.),3.)*3.;
+ float f1=m1*pow(fbmS(d*14.+2.,14.),3.)*3.,f2=m2*pow(fbmS(d*22.+7.,22.),3.)*3.;
  float g4=g*g*g*g;
  return g4*((f1+f2)*.25*(lineRGB(656.3/g)+.35*lineRGB(486.1/g))+f2*.3*lineRGB(500.7/g));}
 vec3 grid(vec3 d,bool chk){
@@ -243,12 +245,13 @@ vec3 grid(vec3 d,bool chk){
  c+=l*vec3(.18,.2,.24)+eq*vec3(.35,.12,.06);
  float pr=max(uPix*9.,.004);c+=smoothstep(pr,pr*.65,th)*vec3(.05,.25,.1)+smoothstep(pr,pr*.65,PI-th)*vec3(.3,.05,.05);
  return c*(chk?.45:.6);}
-const vec4 SL[4]=vec4[4](vec4(22.,.4,8.,0.),vec4(64.,.25,1.4,1.),vec4(180.,.14,.35,2.),vec4(420.,.07,.1,3.));
+const vec4 SL[8]=vec4[8](vec4(22.,.4,8.,0.),vec4(64.,.25,1.4,1.),vec4(180.,.14,.35,2.),vec4(420.,.07,.1,3.),
+ vec4(1100.,.1,.2,4.),vec4(2900.,.1,.18,5.),vec4(7600.,.1,.16,6.),vec4(20000.,.1,.14,7.));
 vec3 sky(vec3 d,float g){
  if(uBg>1.5)return grid(d,true);
  float mw;vec3 c=galaxy(d,g,mw);
  if(uBg>.5)c+=grid(d,false);
- for(int l=0;l<4*uK;l++){vec4 P=SL[l];c+=stars(d,P.x,P.y,P.z,P.w,g,mw);}
+ for(int l=0;l<8*uK;l++){vec4 P=SL[l];float fade=l<4?1.:smoothstep(2.,5.,1.6/P.x/uPix);if(fade<=0.)break;c+=fade*stars(d,P.x,P.y,P.z,P.w,g,mw);}
  c+=nebula(d,g);
  c+=SUNS*planck(2.725*g).rgb;
  float sa=length(d-uSun);if(sa<SR){float x=sa/SR;c+=SUNS*(1.-.6*(1.-sqrt(1.-x*x)))*planck(5772.*g).rgb;}
@@ -691,7 +694,7 @@ const LMOON=Math.round(60+Math.sqrt(DM*DM-Math.pow(RE+HA-RM-HM,2)));
 const PB=()=>L>1e5?[L,-(RM+HM),0,RM]:[md[0]*DM,md[1]*DM,md[2]*DM,RM];
 const fmtL=u=>{const m=u*UM;return m>9.4607e14?`${(m/9.4607e15).toFixed(m<9.4607e15?2:1)} 光年`:m<1000?`${Math.round(m)} m`:m<1e6?`${(m/1000).toFixed(m<1e4?2:1)} km`:`${Math.round(m/1000).toLocaleString()} km`;};
 const fmtT=u=>{const ns=u*UM/0.299792458;return ns<1e3?`${ns.toFixed(0)} ns`:ns<1e6?`${(ns/1e3).toFixed(ns<1e4?2:1)} μs`:ns<1e9?`${(ns/1e6).toFixed(ns<1e7?2:1)} ms`:`${(ns/1e9).toFixed(3)} s`;};
-let slowL=null,autoD=1e9,vApp=1,lastImg=null,lastImgT=0;
+let teleQ=null,slowL=null,autoD=1e9,vApp=1,lastImg=null,lastImgT=0;
 /* auto playback: the newest visible image of the ship should sweep across the view at a steady angular pace,
    so simulated time per real second = distance to it / (its apparent speed x a few seconds) */
 const simRate=()=>P.Ttot/st.dur;
@@ -742,7 +745,10 @@ function tick(dt,ex){
   if(ni!==null&&lastImg!==null&&T>lastImgT&&T-lastImgT<P.Ttot*.05)vApp=.7*vApp+.3*Math.abs(ni-lastImg)/(T-lastImgT);else if(!(T>lastImgT))vApp=1;
   lastImg=ni;lastImgT=T;}
  const teleOn=st.tele&&st.anchor!=='ship',dI=Math.hypot(b.pos[0]-trackX,b.pos[1],b.pos[2]);
- const fT=teleOn?Math.min(st.fov,Math.max(.002,2*Math.atan(9/Math.max(dI,1e-3))*180/Math.PI)):st.fov;
+ const fC=teleOn?Math.min(st.fov,Math.max(.002,2*Math.atan(9/Math.max(dI,1e-3))*180/Math.PI)):st.fov;
+ const qUp=x=>{if(x>=1)return Math.ceil(x-1e-9);const e=Math.pow(10,Math.floor(Math.log10(x)));return [1,2,5,10].map(k=>k*e).find(v=>v>=x-1e-12);};
+ if(teleOn){const q=qUp(fC);if(teleQ===null||fC>teleQ||q<teleQ&&fC<(teleQ>1?teleQ-1.25:teleQ*.42))teleQ=q;}else teleQ=null;
+ const fT=teleOn?Math.min(st.fov,teleQ):st.fov;
  fovS=Math.abs(fT-fovS)<.01?fT:fovS+(fT-fovS)*Math.min(1,dt*3);
  const tan=Math.tan(fovS*Math.PI/360);
  { const D=st.anchor!=='ship'?dI:(cam.mode==='orbit'?cam.dist:Math.max(1,Math.hypot(...cam.pos)));
@@ -765,7 +771,7 @@ function tick(dt,ex){
  $('note').textContent=phase(T)+(v>1?' · 超光速':'');
  const keyNow=JSON.stringify([st.route,fovS,T,st.vm,beta,st.bg,b.pos,b.m,st.sig,st.dop,st.wall,st.ship,st.plan,st.fov,hdr.w,hdr.h]);
  if(keyNow!==lastKey||ex){acc=0;lastKey=keyNow;}
- $('stat').textContent=(teleOn?`望遠 ${fovS.toFixed(1)}° · `:'')+`${fps.toFixed(0)} fps · ${hdr.w}×${hdr.h}`+(acc>0&&acc<64?` · 静止中のため画質を積み上げ中 ${acc}/64`:acc>=64?' · 積み上げ完了':' · 一時停止すると高画質化');
+ $('stat').textContent=(teleOn?`望遠 ${teleQ>=1?teleQ.toFixed(0):String(+teleQ.toPrecision(1))}° · `:'')+`${fps.toFixed(0)} fps · ${hdr.w}×${hdr.h}`+(acc>0&&acc<64?` · 静止中のため画質を積み上げ中 ${acc}/64`:acc>=64?' · 積み上げ完了':' · 一時停止すると高画質化');
  const passes=ex?ex.spp:(acc<64?1:0);
  for(let ps=0;ps<passes;ps++){
   const setU=u=>{
