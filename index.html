@@ -97,6 +97,7 @@ details p{margin:6px 0}
  <div class="row"><label for="tl">時刻</label><output id="tlo"></output><input id="tl" type="range" min="0" max="1" step="0.0005" value="0"></div>
  <div class="btns"><button id="play">一時停止</button><button id="restart">最初から</button></div>
  <div class="row"><label for="vm">巡航速度</label><output id="vmo"></output><input id="vm" type="range" min="0.2" max="6" step="0.05" value="3"></div>
+ <div class="sel"><label for="accm">加速・減速の長さ</label><select id="accm"><option value="prop" selected>旅程の長さに比例</option><option value="fixed">どの距離でも同じ（約2.5 μs）</option></select></div>
  <div class="sel"><label for="pm">再生の進め方</label><select id="pm"><option value="auto" selected>自動（近くの出来事はゆっくり）</option><option value="const">一定の速さ</option></select></div>
  <div class="row"><label for="dur">旅程全体の再生時間（一定のとき）／ゆっくりさ（自動のとき）</label><output id="duro"></output><input id="dur" type="range" min="10" max="180" step="1" value="40"></div>
  <div class="btns" style="margin-top:6px"><button data-l="30">超短距離</button><button data-l="120" class="on">短距離</button><button data-l="600">長距離</button><button data-l="moon">月まで</button></div>
@@ -477,9 +478,9 @@ function resize(){
 
 /* ---------- journey ---------- */
 let L=120,curP='aSide';const T1=15,R=5;let TAIL=80;
-const st={pm:'auto',route:true,tele:false,ae:true,bg:0,vm:3,dur:40,sig:3,dop:true,wall:false,ship:true,plan:true,play:true,ev:1.5,bl:.18,fov:90,anchor:'A',track:true};
+const st={acc:'prop',pm:'auto',route:true,tele:false,ae:true,bg:0,vm:3,dur:40,sig:3,dop:true,wall:false,ship:true,plan:true,play:true,ev:1.5,bl:.18,fov:90,anchor:'A',track:true};
 let T=0;
-function plan(){let Ta=30;if(st.vm*Ta>L)Ta=L/st.vm;const Tc=(L-st.vm*Ta)/st.vm,Tend=T1+2*Ta+Tc;return {Ta,Tc,Tend,Ttot:Tend+TAIL};}
+function plan(){let Ta=st.acc==='prop'?L/4:30;if(st.vm*Ta>L)Ta=L/st.vm;const Tc=(L-st.vm*Ta)/st.vm,Tend=T1+2*Ta+Tc;return {Ta,Tc,Tend,Ttot:Tend+TAIL};}
 let P=plan();
 function traj(t){
  let a=t-T1;const {Ta,Tc}=P,V=st.vm;if(a<=0)return [0,0];
@@ -537,7 +538,7 @@ $('mode').onclick=()=>{
 document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>applyPreset(b.dataset.p));
 document.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{L=b.dataset.l==='moon'?LMOON:+b.dataset.l;
  document.querySelectorAll('[data-l]').forEach(x=>x.classList.toggle('on',x===b));
- $('lHelp').textContent=L>1e5?`地球の高度400 km から月の上空500 km まで、${fmtL(L)}。光でも約1.3秒かかる距離です。加速と減速は出発点・到着点のすぐそばで一気に行います。再生の進め方を「自動」にすると、近くで何か起きているときだけゆっくり再生されます。`:`2点間の距離は ${fmtL(L)}（泡の半径の${L/R}倍）${L<=30?'（泡の直径の3倍ほど。巡航せずに加速してすぐ減速）':L<=120?'（加速と減速の間に短い巡航）':''}。`;
+ $('lHelp').textContent=L>1e5?`地球の高度400 km から月の上空500 km まで、${fmtL(L)}。光でも約1.3秒かかる距離です。再生の進め方を「自動」にすると、近くで何か起きているときだけゆっくり再生されます。`:`2点間の距離は ${fmtL(L)}（泡の半径の${L/R}倍）${L<=30?'（泡の直径の3倍ほど。巡航せずに加速してすぐ減速）':L<=120?'（加速と減速の間に短い巡航）':''}。`;
  const k=curP;applyPreset(k);});
 
 /* ---------- controls ---------- */
@@ -553,6 +554,7 @@ $('play').onclick=()=>{st.play=!st.play;$('play').textContent=st.play?'一時停
 $('restart').onclick=()=>{T=0;};
 $('tl').addEventListener('input',e=>{T=+e.target.value*P.Ttot;});
 $('pm').addEventListener('change',e=>st.pm=e.target.value);
+$('accm').addEventListener('change',e=>{st.acc=e.target.value;const fr=T/P.Ttot;P=plan();T=fr*P.Ttot;});
 document.querySelectorAll('[data-bg]').forEach(b=>b.onclick=()=>{st.bg=+b.dataset.bg;document.querySelectorAll('[data-bg]').forEach(x=>x.classList.toggle('on',x===b));});
 $('show').onclick=()=>$('panel').classList.remove('hide');
 const hideBtn=document.createElement('button');hideBtn.textContent='パネルを閉じる';hideBtn.style.marginTop='14px';hideBtn.style.width='100%';
