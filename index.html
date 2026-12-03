@@ -25,6 +25,7 @@ html,body{margin:0;height:100%;background:#000;color:var(--ink);overflow:hidden;
 .clock{position:fixed;top:12px;left:calc((100vw - 324px)/2);transform:translateX(-50%);pointer-events:none;text-shadow:0 1px 6px #000;background:rgba(6,8,14,.45);border-radius:10px;padding:6px 14px;font:600 24px/1.2 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-variant-numeric:tabular-nums;letter-spacing:.02em;white-space:nowrap}
 [hidden]{display:none!important}
 .clock .rate{margin-left:14px;padding-left:14px;border-left:1px solid var(--line);color:var(--acc);font-size:.8em}
+.pair{display:flex;gap:6px}.pair select{flex:1}
 .clock small{font:12px/1 system-ui,sans-serif;color:var(--dim);margin-left:8px;letter-spacing:0}
 @media (max-width:1150px){.clock{left:18px;top:62px;transform:none;font-size:18px;padding:4px 10px}.std{top:104px!important}}
 .title h1{margin:0;font-size:20px;font-weight:700;letter-spacing:.02em}
@@ -131,6 +132,9 @@ details p{margin:6px 0}
   <button data-p="far">遠くから全体を</button>
   <button data-p="bTele" class="wide">到着点から出発点の船を望遠で</button>
  </div>
+ <div class="sel"><label for="pipSel">ワイプ（別視点）</label><select id="pipSel"><option value="">なし</option></select></div>
+ <div class="sel" id="pipOpts"><label for="pipPos">ワイプの位置・大きさ</label><span class="pair"><select id="pipPos"><option value="br" selected>右下</option><option value="bl">左下</option><option value="tr">右上</option><option value="tl">左上</option></select><select id="pipSz" aria-label="ワイプの大きさ"><option value=".22">小</option><option value=".3" selected>中</option><option value=".4">大</option></select></span></div>
+ <p class="help">ワイプをクリックするとメインの視点と入れ替わります。</p>
  <label class="chk"><input type="checkbox" id="hudOn" checked>見えている船の像を HUD で強調（静止観測者のとき）</label>
  <label class="chk"><input type="checkbox" id="tele">望遠：船の像に自動でズーム（静止観測者のとき）</label>
  <p class="help" id="obsHelp"></p>
@@ -580,6 +584,10 @@ function target(w,h){
  const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);
  return {t,f,w,h};}
 let gb=null,exportRes=null,exporting=false,hdr=null,mips=[],cw=0,chh=0,acc=0,lastKey='';
+function gbuf(w,h){const ts=[0,1,2].map(()=>{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,w,h,0,gl.RGBA,gl.FLOAT,null);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);return t;});
+ const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);ts.forEach((t,i)=>gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0+i,gl.TEXTURE_2D,t,0));
+ gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1,gl.COLOR_ATTACHMENT2]);return {t:ts,f};}
 function resize(){
  const dpr=Math.min(window.devicePixelRatio||1,2);
  const W=exportRes?exportRes.w:Math.max(1,Math.round(innerWidth*dpr)),H=exportRes?exportRes.h:Math.max(1,Math.round(innerHeight*dpr));
@@ -589,10 +597,7 @@ function resize(){
  [hdr,...mips].forEach(o=>{if(o){gl.deleteTexture(o.t);gl.deleteFramebuffer(o.f);}});
  hdr=target(w,h);mips=[];let mw=w,mh=h;
  if(gb){gb.t.forEach(t=>gl.deleteTexture(t));gl.deleteFramebuffer(gb.f);}
- { const ts=[0,1,2].map(()=>{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,w,h,0,gl.RGBA,gl.FLOAT,null);
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);return t;});
-   const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);ts.forEach((t,i)=>gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0+i,gl.TEXTURE_2D,t,0));
-   gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1,gl.COLOR_ATTACHMENT2]);gb={t:ts,f}; }
+ gb=gbuf(w,h);
  for(let i=0;i<6;i++){mw=Math.max(1,mw>>1);mh=Math.max(1,mh>>1);mips.push(target(mw,mh));}
  acc=0;}
 
@@ -646,7 +651,7 @@ let trackX=0;
 let clockTxt='',rateTxt='',hudImgs=[];window.hudCount=()=>hudImgs.length;const hudC=document.getElementById('hudC'),hx=hudC.getContext('2d');
 function drawHUD(b,tan){
  const W=cv.width,H=cv.height;if(hudC.width!==W||hudC.height!==H){hudC.width=W;hudC.height=H;}
- hx.setTransform(1,0,0,1,0,0);hx.clearRect(0,0,W,H);
+ hx.setTransform(1,0,0,1,0,0);hx.clearRect(0,0,W,H);pipRect();drawPipFrame();
  if(!st.hud||st.anchor==='ship'||!hudImgs.length)return;
  const dot=(a,c)=>a[0]*c[0]+a[1]*c[1]+a[2]*c[2],k=Math.max(1,H/820),rt=b.m.slice(0,3),up=b.m.slice(3,6),fw=b.m.slice(6,9),h2=H/2;
  const C='rgba(120,255,190,.95)',Cd='rgba(120,255,190,.55)';
@@ -675,6 +680,7 @@ function drawHUD(b,tan){
  });
  /* place labels so they never overlap each other or another image's brackets */
  const placed=[],hit=(r,q)=>r[0]<q[2]&&r[2]>q[0]&&r[1]<q[3]&&r[3]>q[1];
+ if(pip.rect)placed.push([pip.rect.x,pip.rect.y,pip.rect.x+pip.rect.w,pip.rect.y+pip.rect.h]);
  /* also keep clear of the page's own panels (when the HUD is on screen, not in exports) */
  if(!exporting){const sx=W/innerWidth,sy=H/innerHeight;
   document.querySelectorAll('#panel:not(.hide),.hud,.std:not([hidden]),.title,.clock,.scale').forEach(el=>{const r=el.getBoundingClientRect();if(r.width>0&&r.height>0)placed.push([r.left*sx,r.top*sy,r.right*sx,r.bottom*sy]);});}
@@ -692,6 +698,40 @@ function drawHUD(b,tan){
   hx.fillStyle='rgba(4,10,8,.55)';hx.fillRect(best[0],best[1],w,h);
   hx.textAlign='left';L0.lines.forEach((t,j)=>{hx.fillStyle=j||L0.edge?Cd:C;hx.fillText(t,best[0]+pad,best[1]+pad+j*LH);});
  });}
+/* ---------- picture-in-picture (ワイプ): a second camera taken from a preset ---------- */
+const pip={p:'bridge',pos:'br',size:.3,gb:null,hdr:null,w:0,h:0,acc:0,key:'',ev:1.5,aev:1.5,fc:0,rb:null,rect:null,trackX:0};
+function pipAnchor(a,xs){return a==='A'?[0,0,0]:a==='B'?[L,0,0]:a==='far'?[L/2,0,0]:[xs,0,0];}
+function pipBasis(xs){const p=presets[pip.p],an=pipAnchor(p.anchor,xs);let pos,fw;
+ if(p.mode==='orbit'){const d=pip.p==='far'?(L>1e5?L*.7:Math.min(L*.8,1600)):p.dist;pos=add(an,dirOf(p.yaw,p.pitch).map(x=>x*d));
+  fw=norm(sub(p.anchor!=='ship'?[pip.trackX,0,0]:an,pos));}
+ else{pos=add(an,p.pos);fw=dirOf(p.fy,p.fp);if(p.tele)fw=norm(sub([pip.trackX,0,0],pos));}
+ const rt=norm(cross(fw,[0,1,0])),up=cross(rt,fw);return {pos,m:[...rt,...up,...fw]};}
+function pipView(xs,v){const p=presets[pip.p];let b=pipBasis(xs),fov=p.fov,beta=0;
+ if(p.anchor!=='ship'){const im=images(b.pos[0],Math.hypot(b.pos[1],b.pos[2]),T);if(im.length)pip.trackX=im[im.length-1].x;b=pipBasis(xs);
+  if(p.tele){const dI=Math.hypot(b.pos[0]-pip.trackX,b.pos[1],b.pos[2]),fC=Math.min(fov,Math.max(.002,2*Math.atan(9/Math.max(dI,1e-3))*180/Math.PI));
+   const e=Math.pow(10,Math.floor(Math.log10(fC)));fov=fC>=1?Math.ceil(fC):[1,2,5,10].map(k=>k*e).find(x=>x>=fC);}}
+ else{const rc=Math.hypot(b.pos[0]-xs,b.pos[1],b.pos[2]),fc=(th(st.sig*(rc+R))-th(st.sig*(rc-R)))/(2*th(st.sig*R)),bc=v*(1-fc);if(fc<=.98&&bc<.999)beta=bc;}
+ return {b,tan:Math.tan(fov*Math.PI/360),beta};}
+function ensurePip(){const w=Math.max(16,Math.round(hdr.w*pip.size)),h=Math.max(16,Math.round(hdr.h*pip.size));if(pip.hdr&&pip.w===w&&pip.h===h)return;
+ if(pip.hdr){gl.deleteTexture(pip.hdr.t);gl.deleteFramebuffer(pip.hdr.f);pip.gb.t.forEach(t=>gl.deleteTexture(t));gl.deleteFramebuffer(pip.gb.f);}
+ pip.hdr=target(w,h);pip.gb=gbuf(w,h);pip.w=w;pip.h=h;pip.acc=0;}
+/* where the inset sits on the canvas (canvas pixels); keeps clear of the control panel on screen */
+function pipRect(){if(!pip.p){pip.rect=null;return;}
+ const sx=cw/innerWidth,w=Math.round(cw*pip.size),h=Math.round(chh*pip.size),m=Math.round(16*Math.max(1,chh/1000));
+ const box=sel=>{const el=document.querySelector(sel);if(!el||el.hidden||el.classList.contains('hide'))return null;const r=el.getBoundingClientRect();return r.width>0&&r.height>0?r:null;};
+ let right=0,bottom=0,top=0,hudH=0;
+ if(!exporting){const pn=box('#panel');if(pn){if(innerWidth>700)right=Math.round((innerWidth-pn.left)*sx);else bottom=Math.round((innerHeight-pn.top)*sx);}
+  const t=box('.title'),c=box('.clock'),sd=box('#std'),hu=box('.hud');top=Math.round(Math.max(t?t.bottom:0,c?c.bottom:0)*sx);
+  var left=pip.pos==='tl'&&sd?Math.round(sd.right*sx):0;if(hu&&pip.pos==='bl')hudH=Math.round((innerHeight-hu.top)*sx);
+  const sc=box('.scale');if(sc&&pip.pos==='br'&&innerWidth>700)bottom=Math.max(bottom,Math.round((innerHeight-sc.top)*sx));}
+ const x=pip.pos[1]==='r'?cw-w-m-right:m+(typeof left==='number'?left:0),y=pip.pos[0]==='b'?chh-h-m-Math.max(bottom,hudH):m+top;
+ pip.rect={x:Math.max(0,x),y:Math.max(0,Math.min(y,chh-h)),w,h};}
+function pipLabel(){const b=document.querySelector(`[data-p="${pip.p}"]`);return b?b.textContent:pip.p;}
+function drawPipFrame(){if(!pip.rect)return;const r=pip.rect,k=Math.max(1,chh/820);
+ hx.strokeStyle='rgba(200,215,255,.85)';hx.lineWidth=2*k;hx.strokeRect(r.x+1*k,r.y+1*k,r.w-2*k,r.h-2*k);
+ hx.font=`600 ${12*k}px "Zen Kaku Gothic New",system-ui,sans-serif`;hx.textBaseline='top';hx.textAlign='left';
+ const t='ワイプ：'+pipLabel(),tw=hx.measureText(t).width;hx.fillStyle='rgba(6,8,14,.65)';hx.fillRect(r.x+2*k,r.y+2*k,tw+12*k,20*k);
+ hx.fillStyle='#e8ecf4';hx.fillText(t,r.x+8*k,r.y+5*k);}
 function camBasis(xs){
  const an=anchorPos(xs);let pos,fw;
  if(cam.mode==='orbit'){const o=dirOf(cam.yaw,cam.pitch);pos=add(an,o.map(x=>x*cam.dist));
@@ -740,6 +780,11 @@ function accInfo(){const ts=P.Ta*TU,ga=st.vm*CL/ts/9.80665,want=Math.pow(10,st.l
  $('accInfo').textContent=`いまの加速：0→${st.vm.toFixed(2)}c を ${fmtUs(ts)} で（減速も同じ）。加速度にすると平均 ${fmtG(ga)}（ピーク ${fmtG(ga*1.5)}）。`+(st.acc==='t'&&ts<want*.99?`指定した時間ではこの距離の中で加速と減速が収まらないため、${fmtUs(ts)} に短くしています（指定どおりなら加減速だけで ${fmtL(st.vm*want/TU)} 必要）。`:'');}
 accReady=true;
 const replan=()=>{const fr=T/P.Ttot;P=plan();T=fr*P.Ttot;accInfo();};
+{const ps=$('pipSel');document.querySelectorAll('[data-p]').forEach(b=>{const o=document.createElement('option');o.value=b.dataset.p;o.textContent=b.textContent;ps.appendChild(o);});ps.value=pip.p;
+ const upd=()=>{$('pipOpts').hidden=!pip.p;};upd();
+ ps.addEventListener('change',e=>{pip.p=e.target.value;pip.acc=0;pip.key='';upd();});
+ $('pipPos').addEventListener('change',e=>{pip.pos=e.target.value;});
+ $('pipSz').addEventListener('change',e=>{pip.size=+e.target.value;});}
 $('hudOn').addEventListener('change',e=>{st.hud=e.target.checked;});
 $('accm').addEventListener('change',e=>{st.acc=e.target.value;replan();});
 $('lt').addEventListener('input',e=>{st.lt=+e.target.value;replan();});
@@ -749,7 +794,9 @@ const hideBtn=document.createElement('button');hideBtn.textContent='パネルを
 hideBtn.onclick=()=>$('panel').classList.add('hide');$('panel').appendChild(hideBtn);
 
 const ptrs=new Map();let pinch=0;
-cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);});
+cv.addEventListener('pointerdown',e=>{if(pip.rect&&ptrs.size===0){const sx=cw/innerWidth,x=e.clientX*sx,y=e.clientY*sx,r=pip.rect;
+  if(x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h){const a=curP;applyPreset(pip.p);pip.p=a;$('pipSel').value=a;pip.acc=0;pip.key='';return;}}
+ cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);});
 cv.addEventListener('pointerup',e=>{ptrs.delete(e.pointerId);pinch=0;});
 cv.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);pinch=0;});
 cv.addEventListener('pointermove',e=>{
@@ -838,7 +885,7 @@ const LMOON=Math.round(60+Math.sqrt(DM*DM-Math.pow(RE+HA-RM-HM,2)));
 const PB=()=>L>1e5?[L,-(RM+HM),0,RM]:[md[0]*DM,md[1]*DM,md[2]*DM,RM];
 const fmtL=u=>{const m=u*UM;return m>9.4607e14?`${(m/9.4607e15).toFixed(m<9.4607e15?2:1)} 光年`:m<1000?`${Math.round(m)} m`:m<1e6?`${(m/1000).toFixed(m<1e4?2:1)} km`:`${Math.round(m/1000).toLocaleString()} km`;};
 const fmtT=u=>{const ns=u*UM/0.299792458;return ns<1e3?`${ns.toFixed(0)} ns`:ns<1e6?`${(ns/1e3).toFixed(ns<1e4?2:1)} μs`:ns<1e9?`${(ns/1e6).toFixed(ns<1e7?2:1)} ms`:`${(ns/1e9).toFixed(3)} s`;};
-let teleQ=null,slowL=null,autoD=1e9,vApp=1,lastImg=null,lastImgT=0;
+let VU=null,teleQ=null,slowL=null,autoD=1e9,vApp=1,lastImg=null,lastImgT=0;
 /* auto playback: the newest visible image of the ship should sweep across the view at a steady angular pace,
    so simulated time per real second = distance to it / (its apparent speed x a few seconds) */
 const simRate=()=>P.Ttot/st.dur;
@@ -865,13 +912,13 @@ function tick(dt,ex){
       te = emission time of what the camera sees: the ship's own time on board, or each visible image's emission time */
    const k=st.dur/40,Sx=6*k,T2=T1+P.Ta,T3=T2+P.Tc,W=[[T1,T2],[T3,T3+P.Ta]],m=.05*P.Ta,allow=dt*P.Ta/Sx;
    const cross=(t0,t1)=>W.some(([a,b])=>Math.min(t0,t1)<b+m&&Math.max(t0,t1)>a-m);
-   let tes;
-   if(st.anchor==='ship')tes=t=>[t];
-   else{const cp=camBasis(traj(T)[0]).pos,dd=Math.hypot(cp[1],cp[2]);tes=t=>images(cp[0],dd,t).map(o=>o.te);}
-   const r0=tes(T);dT=dt*4*P.Ttot/st.dur;
-   for(let i=0;i<48;i++){const r1=tes(T+dT);let ok;
-    if(r1.length!==r0.length)ok=dT<=allow;
-    else{ok=true;for(let j=0;j<r0.length;j++)if(cross(r0[j],r1[j])&&Math.abs(r1[j]-r0[j])>allow){ok=false;break;}}
+   const mk=(anc,cp)=>{if(anc==='ship')return t=>[t];const dd=Math.hypot(cp[1],cp[2]);return t=>images(cp[0],dd,t).map(o=>o.te);};
+   const fns=[mk(st.anchor,camBasis(traj(T)[0]).pos)];if(pip.p)fns.push(mk(presets[pip.p].anchor,pipBasis(traj(T)[0]).pos));
+   const r0=fns.map(f=>f(T));dT=dt*4*P.Ttot/st.dur;
+   for(let i=0;i<48;i++){const r1=fns.map(f=>f(T+dT));let ok=true;
+    for(let q=0;q<fns.length&&ok;q++){const a=r0[q],c=r1[q];
+     if(a.length!==c.length){if(dT>allow)ok=false;}
+     else for(let j=0;j<a.length;j++)if(cross(a[j],c[j])&&Math.abs(c[j]-a[j])>allow){ok=false;break;}}
     if(ok||dT<1e-6)break;dT*=.5;}}
   T+=dT;simT+=dt;$('tl').value=Math.min(1,T/P.Ttot);
   if(dT>0&&dt>0){const l=Math.log10(dt/(dT*TU));slowL=slowL===null||Math.abs(l-slowL)>3?l:slowL+(l-slowL)*Math.min(1,dt*6);}}
@@ -921,8 +968,7 @@ function tick(dt,ex){
  if(keyNow!==lastKey||ex){acc=0;lastKey=keyNow;}
  $('stat').textContent=(teleOn?`望遠 ${teleQ>=1?teleQ.toFixed(0):String(+teleQ.toPrecision(1))}° · `:'')+`${fps.toFixed(0)} fps · ${hdr.w}×${hdr.h}`+(acc>0&&acc<64?` · 静止中のため画質を積み上げ中 ${acc}/64`:acc>=64?' · 積み上げ完了':' · 一時停止すると高画質化');
  const passes=ex?ex.spp:(acc<64?1:0);
- for(let ps=0;ps<passes;ps++){
-  const setU=u=>{
+ const setU=u=>{const b=VU.b,tan=VU.tan,beta=VU.beta,acc=VU.acc,hdr={w:VU.w,h:VU.h};
   const jit=acc>0?[halton(acc,2)-.5,halton(acc,3)-.5]:[0,0];
   gl.uniform2f(u.uRes,hdr.w,hdr.h);gl.uniform2f(u.uJit,jit[0],jit[1]);
   const O=b.pos[0];gl.uniform3f(u.uCam,0,b.pos[1],b.pos[2]);gl.uniformMatrix3fv(u.uRot,false,b.m);gl.uniform1f(u.uTan,tan);
@@ -944,14 +990,27 @@ function tick(dt,ex){
    [['eDay','uEDay'],['eNight','uENight'],['ePack','uEPack'],['mCol','uMCol'],['mNrm','uMNrm'],['eRel','uERel']].forEach(([k,n],i)=>{gl.activeTexture(gl.TEXTURE8+i);gl.bindTexture(gl.TEXTURE_2D,TX[k]||null);gl.uniform1i(u[n],8+i);});
    gl.activeTexture(gl.TEXTURE0);}
   };
+  const renderPass=(G,Hd)=>{
   /* pass 1: trace geodesics into the G-buffer */
-  gl.bindFramebuffer(gl.FRAMEBUFFER,gb.f);gl.viewport(0,0,hdr.w,hdr.h);gl.disable(gl.BLEND);gl.useProgram(S.p);setU(S.u);quad();
+  gl.bindFramebuffer(gl.FRAMEBUFFER,G.f);gl.viewport(0,0,VU.w,VU.h);gl.disable(gl.BLEND);gl.useProgram(S.p);setU(S.u);quad();
   /* pass 2: shade from the G-buffer into the (accumulating) HDR target */
-  gl.bindFramebuffer(gl.FRAMEBUFFER,hdr.f);gl.useProgram(SH.p);setU(SH.u);
-  gb.t.forEach((t,i)=>{gl.activeTexture(gl.TEXTURE1+i);gl.bindTexture(gl.TEXTURE_2D,t);});gl.activeTexture(gl.TEXTURE0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,Hd.f);gl.useProgram(SH.p);setU(SH.u);
+  G.t.forEach((t,i)=>{gl.activeTexture(gl.TEXTURE1+i);gl.bindTexture(gl.TEXTURE_2D,t);});gl.activeTexture(gl.TEXTURE0);
   gl.uniform1i(SH.u.uG0,1);gl.uniform1i(SH.u.uG1,2);gl.uniform1i(SH.u.uG2,3);
-  if(acc>0){gl.enable(gl.BLEND);gl.blendFunc(gl.CONSTANT_ALPHA,gl.ONE_MINUS_CONSTANT_ALPHA);gl.blendColor(0,0,0,1/(acc+1));}else gl.disable(gl.BLEND);
-  quad();gl.disable(gl.BLEND);acc++;}
+  if(VU.acc>0){gl.enable(gl.BLEND);gl.blendFunc(gl.CONSTANT_ALPHA,gl.ONE_MINUS_CONSTANT_ALPHA);gl.blendColor(0,0,0,1/(VU.acc+1));}else gl.disable(gl.BLEND);
+  quad();gl.disable(gl.BLEND);};
+ for(let ps=0;ps<passes;ps++){VU={b,tan,beta,acc,w:hdr.w,h:hdr.h};renderPass(gb,hdr);acc++;}
+ /* picture-in-picture: same physics, second camera, smaller buffers */
+ let PV=null;
+ if(pip.p){PV=pipView(xs,v);ensurePip();
+  const k2=JSON.stringify([texReady.e,texReady.m,texReady.r,st.route,T,st.vm,PV.beta,st.bg,PV.b.pos,PV.b.m,PV.tan,st.sig,st.dop,st.wall,st.ship,st.plan,pip.w,pip.h]);
+  if(k2!==pip.key||ex){pip.acc=0;pip.key=k2;}
+  const p2=ex?ex.spp:(pip.acc<64?1:0);
+  for(let ps=0;ps<p2;ps++){VU={b:PV.b,tan:PV.tan,beta:PV.beta,acc:pip.acc,w:pip.w,h:pip.h};renderPass(pip.gb,pip.hdr);pip.acc++;}
+  if(pip.fc++%12===0){try{gl.bindFramebuffer(gl.FRAMEBUFFER,pip.hdr.f);const n=pip.w*pip.h*4;if(!pip.rb||pip.rb.length!==n)pip.rb=new Float32Array(n);
+   gl.readPixels(0,0,pip.w,pip.h,gl.RGBA,gl.FLOAT,pip.rb);let sl=0,c=0;for(let i=0;i<pip.w*pip.h;i+=3){const y=.2126*pip.rb[i*4]+.7152*pip.rb[i*4+1]+.0722*pip.rb[i*4+2];sl+=Math.log(Math.max(y,0)+1e-4);c++;}
+   const tg=Math.max(-12,Math.min(3,Math.log2(.045/Math.exp(sl/c))));if(isFinite(tg))pip.aev=tg;}catch(e){}}
+  pip.ev+=((st.ae?pip.aev:1.5)-pip.ev)*Math.min(1,dt*2.5);}
  gl.useProgram(D.p);let src=hdr;
  for(const m of mips){gl.bindFramebuffer(gl.FRAMEBUFFER,m.f);gl.viewport(0,0,m.w,m.h);gl.bindTexture(gl.TEXTURE_2D,src.t);gl.uniform1i(D.u.uT,0);gl.uniform2f(D.u.uTx,.5/src.w,.5/src.h);quad();src=m;}
  gl.useProgram(U.p);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
@@ -965,7 +1024,8 @@ function tick(dt,ex){
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,cw,chh);gl.useProgram(C.p);
  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,hdr.t);gl.uniform1i(C.u.uH,0);
  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,mips[0].t);gl.uniform1i(C.u.uB,1);gl.activeTexture(gl.TEXTURE0);
- gl.uniform1f(C.u.uEV,evS+st.ev);gl.uniform1f(C.u.uBl,st.bl);quad();}
+ gl.uniform1f(C.u.uEV,evS+st.ev);gl.uniform1f(C.u.uBl,st.bl);quad();
+ if(PV&&pip.rect){const r=pip.rect;gl.viewport(r.x,chh-r.y-r.h,r.w,r.h);gl.bindTexture(gl.TEXTURE_2D,pip.hdr.t);gl.uniform1i(C.u.uH,0);gl.uniform1f(C.u.uEV,pip.ev+st.ev);gl.uniform1f(C.u.uBl,0);quad();gl.viewport(0,0,cw,chh);}}
 requestAnimationFrame(frame);
 
 /* ---------- video export ---------- */
@@ -973,7 +1033,7 @@ const comp=document.createElement('canvas'),cx=comp.getContext('2d'),dc=document
 const LEG=[['#e8ecf4','船（光速未満）'],['#ff8a5c','船（超光速）'],['#6fa8ff','出発点に届く光'],['#6fdc9a','到着点に届く光'],['#ffd75e','カメラに届く光']];
 function compose(w,h,withSTD){
  if(comp.width!==w||comp.height!==h){comp.width=w;comp.height=h;}
- cx.setTransform(1,0,0,1,0,0);cx.drawImage(cv,0,0,w,h);if(st.hud&&hudC.width>1)cx.drawImage(hudC,0,0,w,h);
+ cx.setTransform(1,0,0,1,0,0);cx.drawImage(cv,0,0,w,h);if(hudC.width>1)cx.drawImage(hudC,0,0,w,h);
  { /* elapsed-time clock, top centre */
   const k=Math.max(.6,Math.min(w*9/16,h)/640),MONO='ui-monospace,SFMono-Regular,Menlo,Consolas,monospace';
   const f1=`600 ${24*k}px ${MONO}`,f2=`${12*k}px "Zen Kaku Gothic New",system-ui,sans-serif`,f3=`600 ${19*k}px ${MONO}`;
