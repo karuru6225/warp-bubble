@@ -166,7 +166,7 @@ details p{margin:6px 0}
   <p>超光速で近づいてくる船は、光より先に来るので、到着点の観測者にはぎりぎりまで見えません（出発点に停まっていたころの姿が遠くに見えているだけ）。減速して光速を下回ると、その付近に像が2つ対になって現れ、片方は来た方向へ戻っていくように見えます。</p>
   <p>左上の時空図は、横が位置、縦が時間です。白とオレンジの線が船の世界線（オレンジは超光速の区間）、青・緑・黄色の曲線は、いま出発点・到着点・カメラに届いている光が出た場所と時刻を表します。曲線と世界線の交点（●）が見えている像で、「いま」の線の上の目盛りがその見かけの位置、白い丸が実際の船の位置です。交点が2つ以上あれば、像も同じ数だけ見えます。図をドラッグすると時刻を動かせます。</p>
   <p>縮尺は1単位＝25 m（船の全長 約105 m、泡の半径125 m）です。地球サイズの惑星が航路の400 km 下に、月サイズの衛星が38万 km 先にあり、どちらも実寸です。この縮尺だと短距離の旅程は3 km、光速の3倍で数μsの移動になります。画面下の縮尺バーは、いま注目している距離での長さの目安です。</p>
-  <p>地表の画像：地球の昼側は NASA Blue Marble Next Generation（NASA Earth Observatory）、雲・海の反射・夜景は Solar System Scope のテクスチャ（CC BY 4.0、three.js のサンプル経由）、月は Clementine のデータから作られた公開ドメインの地図（Jens Meyer 処理、coryg89/MoonDemo 経由）です。出発点の真下は東京、月の航路の到着点はオリエンターレ盆地の上空にしてあります。</p>
+  <p>地表の画像：地球の昼側は NASA Blue Marble（8192×4096、陸・海色・海氷）、地形の陰影は NASA の地形データ（10800×5400）、雲・海の反射・夜景は Solar System Scope のテクスチャ（CC BY 4.0、three.js のサンプル経由）、月は Clementine のデータから作られた公開ドメインの地図（Jens Meyer 処理、coryg89/MoonDemo 経由）です。出発点の真下は東京、月の航路の到着点はオリエンターレ盆地の上空にしてあります。</p>
   <p>「望遠」をオンにすると、静止観測者のカメラが一番新しい船の像に向き、像がほどよい大きさになるまで視野角を絞ります。到着点から出発点を見ると、ワープ開始前後の船は600離れた点にしか見えないので、この機能で拡大できます。</p>
   <p>露出は自動（目の明順応に相当）。前方の青方偏移で明るくなりすぎるのを抑えています。</p>
   <p>簡略化：船体は太陽の方向から直接照らしています。点光源の星はレンズ効果で弧状に引き伸ばされます。泡が静止した観測者を飲み込んだときに引きずられる効果は無視しています。</p>
@@ -188,7 +188,7 @@ uniform vec2 uRes,uJit;uniform vec3 uCam;uniform mat3 uRot;uniform float uTan;
 uniform float uR,uSig,uDop,uShip,uPlan,uWall,uTime,uPix,uB1,uB3,uAc,uTa,uVm,uX0,uXc,uXL,uTick,uA0,uUa,uXa,uD0,uUd,uXd;
 uniform float uBg,uObsB,uRoute,uXs;uniform int uK;uniform vec4 uPA,uPB;uniform vec3 uSun;uniform sampler2D uPl;
 #ifndef TRACE
-uniform sampler2D uEDay,uENight,uEPack,uMCol,uMNrm;uniform float uTexE,uTexM;uniform mat3 uMA,uMB;
+uniform sampler2D uEDay,uENight,uEPack,uMCol,uMNrm,uERel;uniform float uTexE,uTexM,uTexR;uniform mat3 uMA,uMB;
 #endif
 #define SUNS 6000.0
 #define SR 0.0075
@@ -280,12 +280,21 @@ vec3 planetTex(vec3 N,vec3 dir,float g,float ty){
   float sh=mix(ls,l*2.,.25);
   return alb*sh/PI*Es*dopT(5772.,g);}
  /* Earth: Blue Marble day map, clouds / water mask, city lights, sun glint, aerial haze */
- vec3 day=tx(uEDay).rgb;vec4 pk=tx(uEPack);float water=1.-smoothstep(.04,.2,pk.g),cl=smoothstep(.08,.85,pk.b);
+ vec3 day=tx(uEDay).rgb;vec4 pk=tx(uEPack);float water=1.-smoothstep(.04,.2,pk.g),cl=smoothstep(.3,.92,pk.b+(fbm(E*700.)-.5)*.45);
  vec3 alb=day*mix(1.,.75,water);
  alb*=mix(1.,.7+.6*fbm(E*2600.),(1.-water)*(1.-cl)*.6);
  alb=mix(alb,vec3(.8),cl*.92);
- float dif=max(nl,0.);
- vec3 H=normalize(L+V);float spec=water*(1.-cl)*pow(max(dot(N,H),0.),400.)*3.*term;
+ /* terrain relief from the topography map (10800x5400): slope -> perturbed normal for land shading */
+ vec3 Ns=N;
+ if(uTexR>.5){vec2 d=max(vec2(1./10800.,1./5400.),vec2(max(abs(GDX.x),abs(GDY.x)),max(abs(GDX.y),abs(GDY.y))));
+  float hE=textureGrad(uERel,GUV+vec2(d.x,0),GDX,GDY).r,hW=textureGrad(uERel,GUV-vec2(d.x,0),GDX,GDY).r,
+        hS=textureGrad(uERel,GUV+vec2(0,d.y),GDX,GDY).r,hN=textureGrad(uERel,GUV-vec2(0,d.y),GDX,GDY).r;
+  float cl0=max(length(E.xz),.05),k=8848./6371e3*6.;
+  float se=(hE-hW)*k/(2.*d.x*2.*PI*cl0),sn=(hN-hS)*k/(2.*d.y*PI);
+  vec3 ea=normalize(vec3(E.z,0.,-E.x)+1e-6),no=cross(E,ea);
+  Ns=transpose(uMA)*normalize(E-(se*ea+sn*no)*(1.-water)*(1.-cl));}
+ float dif=max(dot(Ns,L),0.)*term;
+ vec3 H=normalize(L+V);float spec=water*(1.-cl)*pow(max(dot(N,H),0.),900.)*(.6+.8*fbm(E*4000.))*1.6*term;
  float ext=exp(-.1/mu);vec3 ray=vec3(.06,.14,.38);
  vec3 rad=(alb*dif/PI*ext+spec*.04*ext+ray*(1.-ext)*clamp(nl+.2,0.,1.)*.35)*Es;
  vec3 night=tx(uENight).rgb;float dark=1.-smoothstep(-.15,.02,nl);
@@ -506,7 +515,7 @@ function finish(o){
  const n=gl.getProgramParameter(o.p,gl.ACTIVE_UNIFORMS);
  for(let i=0;i<n;i++){const a=gl.getActiveUniform(o.p,i);o.u[a.name]=gl.getUniformLocation(o.p,a.name);}}
 /* planet map textures (loaded in the background; procedural surfaces until they arrive) */
-const TX={},texReady={e:0,m:0},anisoX=gl.getExtension('EXT_texture_filter_anisotropic');
+const TX={},texReady={e:0,m:0,r:0},anisoX=gl.getExtension('EXT_texture_filter_anisotropic');
 function loadTex(key,url,ifmt,fmt,done){const im=new Image();im.onload=()=>{
   const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
   let src=im;const mx=gl.getParameter(gl.MAX_TEXTURE_SIZE);
@@ -518,6 +527,7 @@ function loadTex(key,url,ifmt,fmt,done){const im=new Image();im.onload=()=>{
   TX[key]=t;done();};im.src=url;}
 {const ce=()=>{if(TX.eDay&&TX.eNight&&TX.ePack)texReady.e=1;},cm=()=>{if(TX.mCol&&TX.mNrm)texReady.m=1;};
  loadTex('eDay','tex/earth_day.jpg',gl.SRGB8_ALPHA8,gl.RGBA,ce);loadTex('ePack','tex/earth_pack.jpg',gl.RGBA8,gl.RGBA,ce);loadTex('eNight','tex/earth_night.jpg',gl.SRGB8_ALPHA8,gl.RGBA,ce);
+ loadTex('eRel','tex/earth_relief.jpg',gl.R8,gl.RED,()=>{texReady.r=1;});
  loadTex('mCol','tex/moon_albedo.jpg',gl.R8,gl.RED,cm);loadTex('mNrm','tex/moon_normal.jpg',gl.RG8,gl.RG,cm);}
 /* body-fixed frames: map local directions onto (lat, lon) so real places sit under the route.
    body coords: x = lon 0, y = north pole, z = lon 90°W (right-handed) */
@@ -837,7 +847,7 @@ function tick(dt,ex){
  $('obs').textContent=obsTxt;$('obs').classList.toggle('warn',warn);
  $('vread').innerHTML=v.toFixed(2)+'<small>c</small>';
  $('note').textContent=phase(T)+(v>1?' · 超光速':'');
- const keyNow=JSON.stringify([texReady.e,texReady.m,st.route,fovS,T,st.vm,beta,st.bg,b.pos,b.m,st.sig,st.dop,st.wall,st.ship,st.plan,st.fov,hdr.w,hdr.h]);
+ const keyNow=JSON.stringify([texReady.e,texReady.m,texReady.r,st.route,fovS,T,st.vm,beta,st.bg,b.pos,b.m,st.sig,st.dop,st.wall,st.ship,st.plan,st.fov,hdr.w,hdr.h]);
  if(keyNow!==lastKey||ex){acc=0;lastKey=keyNow;}
  $('stat').textContent=(teleOn?`望遠 ${teleQ>=1?teleQ.toFixed(0):String(+teleQ.toPrecision(1))}° · `:'')+`${fps.toFixed(0)} fps · ${hdr.w}×${hdr.h}`+(acc>0&&acc<64?` · 静止中のため画質を積み上げ中 ${acc}/64`:acc>=64?' · 積み上げ完了':' · 一時停止すると高画質化');
  const passes=ex?ex.spp:(acc<64?1:0);
@@ -860,8 +870,8 @@ function tick(dt,ex){
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,plT);gl.uniform1i(u.uPl,0);
   if(u.uMA){if(!MA_)frames();
    gl.uniformMatrix3fv(u.uMA,false,MA_);gl.uniformMatrix3fv(u.uMB,false,L>1e5?MBroute:MBsky);
-   gl.uniform1f(u.uTexE,texReady.e);gl.uniform1f(u.uTexM,texReady.m);
-   [['eDay','uEDay'],['eNight','uENight'],['ePack','uEPack'],['mCol','uMCol'],['mNrm','uMNrm']].forEach(([k,n],i)=>{gl.activeTexture(gl.TEXTURE8+i);gl.bindTexture(gl.TEXTURE_2D,TX[k]||null);gl.uniform1i(u[n],8+i);});
+   gl.uniform1f(u.uTexE,texReady.e);gl.uniform1f(u.uTexR,texReady.r);gl.uniform1f(u.uTexM,texReady.m);
+   [['eDay','uEDay'],['eNight','uENight'],['ePack','uEPack'],['mCol','uMCol'],['mNrm','uMNrm'],['eRel','uERel']].forEach(([k,n],i)=>{gl.activeTexture(gl.TEXTURE8+i);gl.bindTexture(gl.TEXTURE_2D,TX[k]||null);gl.uniform1i(u[n],8+i);});
    gl.activeTexture(gl.TEXTURE0);}
   };
   /* pass 1: trace geodesics into the G-buffer */

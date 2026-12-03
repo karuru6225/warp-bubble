@@ -19,7 +19,7 @@
 - 左上に時空図（横：位置、縦：時間）を重ねて表示。船の世界線と、出発点・到着点・いまのカメラに届いている光の曲線を描き、その交点として「どこに船の像が見えるか」を示す。図をドラッグすると時刻を動かせる
 - 背景の星空はテクスチャではなく方向ごとに計算。ズームすると暗い星の層と星雲・天の川の細部が順に現れる
 - 望遠の自動ズームは 1° 刻み（1° 未満は 0.5° → 0.2° → 0.1° …）で段階的に切り替え
-- 地球・月は実際の地表画像を使用（出発点の真下は東京、月の航路の到着点はオリエンターレ盆地の上空）。読み込みが終わるまでは手続き生成の地表で表示
+- 地球・月は実際の地表画像を使用（地球は 8K の地表画像＋地形データによる山の陰影、出発点の真下は東京、月の航路の到着点はオリエンターレ盆地の上空）。読み込みが終わるまでは手続き生成の地表で表示
 - 画面左下に再生速度（実時間の何分の1か、再生1秒が実時間で何秒か）を常時表示
 - 加速・減速の長さは旅程の長さに比例（初期設定）。どの距離でも同じ長さ（約2.5 μs、3c まで平均約3.7×10¹³ g）や、平均加速度を g で指定することも可能（距離内で巡航速度に届かない場合は自動で加速度を上げ、その旨を表示）
 - 再生の進め方「自動」：加速中・減速中に出た光がカメラに届いている間だけスロー再生し、それ以外は早送り（船内カメラでは船自身の加速・減速中、静止観測者では見えている像がその区間に出た光のとき）
@@ -49,7 +49,9 @@
 
 ## 画像の出典
 
-- 地球（昼）：NASA Earth Observatory, Blue Marble: Next Generation（公開ドメイン）— `tex/earth_day.jpg`
+- 地球（昼、8192×4096）：NASA Visible Earth, The Blue Marble: Land Surface, Ocean Color and Sea Ice（公開ドメイン）— `tex/earth_day.jpg`
+- 地球（地形、10800×5400）：NASA Visible Earth, Topography（公開ドメイン）。陰影計算に使用 — `tex/earth_relief.jpg`
+  - 上の2枚は [franky-adl/threejs-earth](https://github.com/franky-adl/threejs-earth) に収録されたものを使用
 - 地球（雲・海の反射・夜景）：[Solar System Scope](https://www.solarsystemscope.com/textures/)（CC BY 4.0）。three.js のサンプル（`examples/textures/planets`）に収録されたものを使用 — `tex/earth_pack.jpg`, `tex/earth_night.jpg`
 - 月：Clementine のデータ（USGS、公開ドメイン）を Jens Meyer が処理した地図と法線マップ。[coryg89/MoonDemo](https://github.com/coryg89/MoonDemo) 経由 — `tex/moon_albedo.jpg`, `tex/moon_normal.jpg`
 
