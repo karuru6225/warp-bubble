@@ -18,6 +18,7 @@ LAYOUT: 全画面キャンバス、右に折りたためる計器パネル、左
 :root{color-scheme:dark;--ink:#e8ecf4;--dim:#9aa3b5;--acc:#9fb8ff;--panel:rgba(8,10,16,.74);--line:rgba(160,180,230,.18)}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:#000;color:var(--ink);overflow:hidden;font:15px/1.5 "Zen Kaku Gothic New",system-ui,sans-serif}
+#hudC{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
 #c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
 #c:active{cursor:grabbing}
 .title{position:fixed;left:18px;top:14px;pointer-events:none;text-shadow:0 1px 6px #000}
@@ -93,6 +94,7 @@ details p{margin:6px 0}
 </head>
 <body>
 <canvas id="c" aria-label="ワープバブル越しの星空のリアルタイム描画"></canvas>
+<canvas id="hudC" aria-hidden="true"></canvas>
 <div class="clock" id="clock">T+0.000000000</div>
 <div class="title"><h1>ワープバブル越しの宇宙</h1><p>アルクビエレ計量の光線を1ピクセルずつ追跡</p></div>
 <div class="std" id="std"><div class="std-h"><span>時空図（横：位置、縦：時間、上ほど未来）</span><button id="stdX">閉じる</button></div>
@@ -129,6 +131,7 @@ details p{margin:6px 0}
   <button data-p="far">遠くから全体を</button>
   <button data-p="bTele" class="wide">到着点から出発点の船を望遠で</button>
  </div>
+ <label class="chk"><input type="checkbox" id="hudOn" checked>見えている船の像を HUD で強調（静止観測者のとき）</label>
  <label class="chk"><input type="checkbox" id="tele">望遠：船の像に自動でズーム（静止観測者のとき）</label>
  <p class="help" id="obsHelp"></p>
  <label class="chk" id="trackRow"><input type="checkbox" id="track" checked>船の見かけの姿を目で追う（軌道カメラ時）</label>
@@ -595,7 +598,7 @@ function resize(){
 
 /* ---------- journey ---------- */
 let L=120,curP='aSide';const T1=15,R=5;let TAIL=80;
-const st={lt:0.398,acc:'prop',pm:'auto',route:true,tele:false,ae:true,bg:0,vm:3,dur:40,sig:3,dop:true,wall:false,ship:true,plan:true,play:true,ev:1.5,bl:.18,fov:90,anchor:'A',track:true};
+const st={hud:true,lt:0.398,acc:'prop',pm:'auto',route:true,tele:false,ae:true,bg:0,vm:3,dur:40,sig:3,dop:true,wall:false,ship:true,plan:true,play:true,ev:1.5,bl:.18,fov:90,anchor:'A',track:true};
 let T=0;
 const CL=299792458,TU=25/CL;/* seconds per time unit (1 unit = 25 m) */
 let accReady=false;
@@ -639,6 +642,35 @@ const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]
 const add=(a,b)=>a.map((x,i)=>x+b[i]),sub=(a,b)=>a.map((x,i)=>x-b[i]);
 function anchorPos(xs){return st.anchor==='A'?[0,0,0]:st.anchor==='B'?[L,0,0]:st.anchor==='far'?[L/2,0,0]:[xs,0,0];}
 let trackX=0;
+/* ---------- HUD: brackets around every image of the ship the camera currently sees ---------- */
+let hudImgs=[];const hudC=document.getElementById('hudC'),hx=hudC.getContext('2d');
+function drawHUD(b,tan){
+ const W=cv.width,H=cv.height;if(hudC.width!==W||hudC.height!==H){hudC.width=W;hudC.height=H;}
+ hx.setTransform(1,0,0,1,0,0);hx.clearRect(0,0,W,H);
+ if(!st.hud||st.anchor==='ship'||!hudImgs.length)return;
+ const dot=(a,c)=>a[0]*c[0]+a[1]*c[1]+a[2]*c[2],k=Math.max(1,H/820),rt=b.m.slice(0,3),up=b.m.slice(3,6),fw=b.m.slice(6,9),h2=H/2;
+ const C='rgba(120,255,190,.95)',Cd='rgba(120,255,190,.55)';
+ hx.lineWidth=2*k;hx.font=`600 ${12.5*k}px ui-monospace,Consolas,monospace`;hx.textBaseline='top';
+ const n=hudImgs.length;
+ hudImgs.forEach((o,i)=>{
+  const d=[o.x-b.pos[0],-b.pos[1],-b.pos[2]],z=dot(d,fw),X=dot(d,rt),Y=dot(d,up),dist=Math.hypot(...d);
+  const ago=(T-o.te)*TU,us=ago*1e6,lab=[`船の像${n>1?' '+String.fromCharCode(65+i):''}`,`距離 ${fmtL(dist)}`,`${us<10?us.toFixed(3):us<1000?us.toFixed(1):Math.round(us).toLocaleString()} μs 前の姿`];
+  let px=W/2+X/(Math.max(z,1e-9)*tan)*h2,py=h2-Y/(Math.max(z,1e-9)*tan)*h2;
+  const on=z>0&&px>=0&&px<=W&&py>=0&&py<=H;
+  if(on){const sz=Math.max(26*k,Math.min(H*.45,4.4/z/tan*h2*1.25)),hs=sz/2,c=Math.min(hs*.45,16*k);
+   hx.strokeStyle=C;hx.beginPath();
+   for(const [sx,sy] of [[-1,-1],[1,-1],[1,1],[-1,1]]){const x0=px+sx*hs,y0=py+sy*hs;hx.moveTo(x0-sx*c,y0);hx.lineTo(x0,y0);hx.lineTo(x0,y0-sy*c);}
+   hx.stroke();hx.fillStyle=C;hx.beginPath();hx.arc(px,py,2*k,0,7);hx.fill();
+   let tx=px+hs+8*k,ty=py-hs;hx.textAlign='left';if(tx+170*k>W){tx=px-hs-8*k;hx.textAlign='right';}
+   lab.forEach((t,j)=>{hx.fillStyle=j?Cd:C;hx.fillText(t,tx,ty+j*15*k);});}
+  else{ /* off-screen: arrow on the edge pointing toward it */
+   let ax=X,ay=Y;if(z<=0){const l=Math.hypot(ax,ay)||1;ax=ax/l*1e9;ay=ay/l*1e9;}
+   const ex=ax/(Math.abs(z)*tan+1e-12),ey=ay/(Math.abs(z)*tan+1e-12),m=28*k;
+   const sc=Math.min((W/2-m)/Math.max(Math.abs(ex*h2),1e-9),(h2-m)/Math.max(Math.abs(ey*h2),1e-9));
+   const qx=W/2+ex*h2*sc,qy=h2-ey*h2*sc,an=Math.atan2(-(ey),ex);
+   hx.save();hx.translate(qx,qy);hx.rotate(an);hx.fillStyle=Cd;hx.beginPath();hx.moveTo(12*k,0);hx.lineTo(-8*k,-8*k);hx.lineTo(-8*k,8*k);hx.closePath();hx.fill();hx.restore();
+   hx.textAlign=qx>W/2?'right':'left';hx.fillStyle=Cd;hx.fillText(`${lab[0]} ${lab[1]}`,qx+(qx>W/2?-16:16)*k,qy+(qy>h2?-26:10)*k);}
+ });}
 function camBasis(xs){
  const an=anchorPos(xs);let pos,fw;
  if(cam.mode==='orbit'){const o=dirOf(cam.yaw,cam.pitch);pos=add(an,o.map(x=>x*cam.dist));
@@ -687,6 +719,7 @@ function accInfo(){const ts=P.Ta*TU,ga=st.vm*CL/ts/9.80665,want=Math.pow(10,st.l
  $('accInfo').textContent=`いまの加速：0→${st.vm.toFixed(2)}c を ${fmtUs(ts)} で（減速も同じ）。加速度にすると平均 ${fmtG(ga)}（ピーク ${fmtG(ga*1.5)}）。`+(st.acc==='t'&&ts<want*.99?`指定した時間ではこの距離の中で加速と減速が収まらないため、${fmtUs(ts)} に短くしています（指定どおりなら加減速だけで ${fmtL(st.vm*want/TU)} 必要）。`:'');}
 accReady=true;
 const replan=()=>{const fr=T/P.Ttot;P=plan();T=fr*P.Ttot;accInfo();};
+$('hudOn').addEventListener('change',e=>{st.hud=e.target.checked;});
 $('accm').addEventListener('change',e=>{st.acc=e.target.value;replan();});
 $('lt').addEventListener('input',e=>{st.lt=+e.target.value;replan();});
 document.querySelectorAll('[data-bg]').forEach(b=>b.onclick=()=>{st.bg=+b.dataset.bg;document.querySelectorAll('[data-bg]').forEach(x=>x.classList.toggle('on',x===b));});
@@ -829,8 +862,8 @@ function tick(dt,ex){
  { const n=slowL===null?null:Math.pow(10,slowL);
    $('slow').textContent=n===null?'一時停止中':`再生速度：実時間の 1/${n<1e4?n.toFixed(n<10?1:0):(()=>{const e=Math.floor(Math.log10(n));return (n/Math.pow(10,e)).toFixed(1)+'×10'+sup(e);})()}（再生1秒 = 実時間 ${fmtT(1/n/TU)}）`+(st.pm==='auto'?' ・自動':''); }
  let b=camBasis(xs);
- let roots=[];
- if(st.anchor!=='ship'){const cp=b.pos;roots=images(cp[0],Math.hypot(cp[1],cp[2]),T).map(o=>o.x);
+ let roots=[];hudImgs=[];
+ if(st.anchor!=='ship'){const cp=b.pos;hudImgs=images(cp[0],Math.hypot(cp[1],cp[2]),T);roots=hudImgs.map(o=>o.x);
   if(roots.length)trackX=roots[roots.length-1];b=camBasis(xs);
   const dx=x=>Math.hypot(cp[0]-x,cp[1],cp[2]);autoD=roots.length?Math.min(...roots.map(dx)):dx(xs);
   const ni=roots.length?roots[roots.length-1]:null;
@@ -843,6 +876,7 @@ function tick(dt,ex){
  const fT=teleOn?Math.min(st.fov,teleQ):st.fov;
  fovS=Math.abs(fT-fovS)<.01?fT:fovS+(fT-fovS)*Math.min(1,dt*3);
  const tan=Math.tan(fovS*Math.PI/360);
+ drawHUD(b,tan);
  { const D=st.anchor!=='ship'?dI:(cam.mode==='orbit'?cam.dist:Math.max(1,Math.hypot(...cam.pos)));
    const ppu=(innerHeight/2)/tan/Math.max(D,1e-3),tgt=110/ppu*UM,e=Math.pow(10,Math.floor(Math.log10(tgt))),nice=[1,2,5,10].map(k=>k*e).filter(v=>v<=tgt*1.6).pop()||e;
    $('sbar').style.width=Math.round(nice/UM*ppu)+'px';$('stext').textContent=`${nice<1000?nice+' m':nice/1000+' km'}（${fmtL(D)}先での長さ）`; }
@@ -917,7 +951,7 @@ const comp=document.createElement('canvas'),cx=comp.getContext('2d'),dc=document
 const LEG=[['#e8ecf4','船（光速未満）'],['#ff8a5c','船（超光速）'],['#6fa8ff','出発点に届く光'],['#6fdc9a','到着点に届く光'],['#ffd75e','カメラに届く光']];
 function compose(w,h,withSTD){
  if(comp.width!==w||comp.height!==h){comp.width=w;comp.height=h;}
- cx.setTransform(1,0,0,1,0,0);cx.drawImage(cv,0,0,w,h);
+ cx.setTransform(1,0,0,1,0,0);cx.drawImage(cv,0,0,w,h);if(st.hud&&hudC.width>1)cx.drawImage(hudC,0,0,w,h);
  if(!withSTD)return comp;
  const k=Math.max(.6,Math.min(w*9/16,h)/640),LW=360,LH=250,pad=14*k,x0=24*k,y0=24*k,pw=(LW+20)*k,ph=(LH+86)*k;
  cx.fillStyle='rgba(8,10,16,.74)';cx.strokeStyle='rgba(160,180,230,.25)';cx.lineWidth=1*k;
