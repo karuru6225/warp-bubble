@@ -93,8 +93,8 @@ details p{margin:6px 0}
  <div class="btns"><button id="play">一時停止</button><button id="restart">最初から</button></div>
  <div class="row"><label for="vm">巡航速度</label><output id="vmo"></output><input id="vm" type="range" min="0.2" max="6" step="0.05" value="3"></div>
  <div class="row"><label for="dur">旅程全体の再生時間</label><output id="duro"></output><input id="dur" type="range" min="10" max="180" step="1" value="40"></div>
- <div class="btns" style="margin-top:6px"><button data-l="30">超短距離</button><button data-l="120">短距離</button><button data-l="600" class="on wide">長距離</button></div>
- <p class="help"><span id="lHelp">2点間の距離は泡の半径の120倍。</span>到着後は、その視点に到着の光が届くまで時間を残しています。出発前と到着後は泡が止まっていて、時空は平坦です。加速・減速中の計量の時間変化もそのまま積分しています。</p>
+ <div class="btns" style="margin-top:6px"><button data-l="30">超短距離</button><button data-l="120" class="on">短距離</button><button data-l="600" class="wide">長距離</button></div>
+ <p class="help"><span id="lHelp">2点間の距離は泡の半径の24倍（加速と減速の間に短い巡航）。</span>到着後は、その視点に到着の光が届くまで時間を残しています。出発前と到着後は泡が止まっていて、時空は平坦です。加速・減速中の計量の時間変化もそのまま積分しています。</p>
 
  <h2>視点</h2>
  <div class="btns">
@@ -112,11 +112,11 @@ details p{margin:6px 0}
  <p class="help" id="obsHelp"></p>
  <label class="chk" id="trackRow"><input type="checkbox" id="track" checked>船の見かけの姿を目で追う（軌道カメラ時）</label>
  <div class="btns" style="margin-top:6px"><button id="mode" class="wide"></button></div>
- <div class="row"><label for="fov">視野角</label><output id="fovo"></output><input id="fov" type="range" min="15" max="120" step="1" value="60"></div>
+ <div class="row"><label for="fov">視野角</label><output id="fovo"></output><input id="fov" type="range" min="15" max="120" step="1" value="90"></div>
  <p class="help" id="help"></p>
 
  <h2>背景（歪みを見る手がかり）</h2>
- <div class="btns"><button data-bg="0">星空のみ</button><button data-bg="1" class="on">星空＋目盛り</button><button data-bg="2" class="wide">チェッカー天球（形だけを見る）</button></div>
+ <div class="btns"><button data-bg="0" class="on">星空のみ</button><button data-bg="1">星空＋目盛り</button><button data-bg="2" class="wide">チェッカー天球（形だけを見る）</button></div>
  <p class="help">目盛りは15°ごと。赤い線が進行方向に直角な大円、緑の点が進行方向、赤い点がその反対です。</p>
 
  <h2>表示</h2>
@@ -450,8 +450,8 @@ function resize(){
  acc=0;}
 
 /* ---------- journey ---------- */
-let L=600,curP='aSide';const T1=15,R=5;let TAIL=80;
-const st={tele:false,ae:true,bg:1,vm:3,dur:40,sig:3,dop:true,wall:false,ship:true,plan:true,play:true,ev:1.5,bl:.18,fov:60,anchor:'A',track:true};
+let L=120,curP='aSide';const T1=15,R=5;let TAIL=80;
+const st={tele:false,ae:true,bg:0,vm:3,dur:40,sig:3,dop:true,wall:false,ship:true,plan:true,play:true,ev:1.5,bl:.18,fov:90,anchor:'A',track:true};
 let T=0;
 function plan(){let Ta=30;if(st.vm*Ta>L)Ta=L/st.vm;const Tc=(L-st.vm*Ta)/st.vm,Tend=T1+2*Ta+Tc;return {Ta,Tc,Tend,Ttot:Tend+TAIL};}
 let P=plan();
@@ -467,14 +467,14 @@ function phase(t){const a=t-T1;if(a<=0)return '出発前（泡は静止、時空
 const cam={mode:'orbit',dist:38,yaw:1.75,pitch:.18,pos:[0,0,0],fy:0,fp:0};
 const ANAME={A:'出発点',B:'到着点',far:'遠方',ship:'船'};
 const presets={
- aSide:{anchor:'A',mode:'orbit',dist:38,yaw:1.75,pitch:.18,fov:60},
- aSee:{anchor:'A',mode:'free',pos:[-14,2.5,9],fy:-.3,fp:-.08,fov:65},
- bSide:{anchor:'B',mode:'orbit',dist:38,yaw:1.4,pitch:.18,fov:60},
- bSee:{anchor:'B',mode:'free',pos:[16,2.5,9],fy:Math.PI+.3,fp:-.08,fov:65},
+ aSide:{anchor:'A',mode:'orbit',dist:38,yaw:1.75,pitch:.18,fov:90},
+ aSee:{anchor:'A',mode:'free',pos:[-14,2.5,9],fy:-.3,fp:-.08,fov:90},
+ bSide:{anchor:'B',mode:'orbit',dist:38,yaw:1.4,pitch:.18,fov:90},
+ bSee:{anchor:'B',mode:'free',pos:[16,2.5,9],fy:Math.PI+.3,fp:-.08,fov:90},
  bridge:{anchor:'ship',mode:'free',pos:[2.5,.12,0],fy:0,fp:0,fov:90},
  rear:{anchor:'ship',mode:'free',pos:[-2.75,.55,0],fy:Math.PI,fp:-.05,fov:90},
- chase:{anchor:'ship',mode:'orbit',dist:10.5,yaw:2.5,pitch:.25,fov:70},
- bTele:{anchor:'B',mode:'orbit',dist:38,yaw:1.4,pitch:.18,fov:60,tele:true},
+ chase:{anchor:'ship',mode:'orbit',dist:10.5,yaw:2.5,pitch:.25,fov:90},
+ bTele:{anchor:'B',mode:'orbit',dist:38,yaw:1.4,pitch:.18,fov:90,tele:true},
  far:{anchor:'far',mode:'orbit',dist:200,yaw:1.5,pitch:.2,fov:50}};
 function applyPreset(k){const p=presets[k];st.anchor=p.anchor;cam.mode=p.mode;curP=k;
  if(k==='far')p.dist=L<200?Math.max(45,L*1.3):200;
@@ -609,7 +609,7 @@ const halton=(i,b)=>{let f=1,r=0;while(i>0){f/=b;r+=f*(i%b);i=Math.floor(i/b);}r
 const quad=()=>gl.drawArrays(gl.TRIANGLES,0,3);
 const th=x=>Math.tanh(Math.max(-15,Math.min(15,x)));
 const sunD=norm([.35,.6,.72]);
-let lastSTD={xs:0,v:0,cam:null},fovS=60,evS=2,last=performance.now(),fpsT=0,fpsN=0,fps=0,simT=0,aev=2,fc0=0,rb=null;
+let lastSTD={xs:0,v:0,cam:null},fovS=90,evS=2,last=performance.now(),fpsT=0,fpsN=0,fps=0,simT=0,aev=2,fc0=0,rb=null;
 function frame(now){const dt=Math.min(.1,(now-last)/1000);last=now;if(!exporting){tick(dt,null);if(rec)compose(cw,chh,recSTD);}requestAnimationFrame(frame);}
 function tick(dt,ex){
  fpsT+=dt;fpsN++;if(fpsT>.5){fps=fpsN/fpsT;fpsT=0;fpsN=0;}
