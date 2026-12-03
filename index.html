@@ -114,8 +114,8 @@ details p{margin:6px 0}
  <p class="help" id="accInfo"></p>
  <div class="sel"><label for="pm">再生の進め方</label><select id="pm"><option value="auto" selected>自動（加速・減速の光が届く間だけスロー）</option><option value="const">一定の速さ</option></select></div>
  <div class="row"><label for="dur">旅程全体の再生時間（一定のとき）／ゆっくりさ（自動のとき）</label><output id="duro"></output><input id="dur" type="range" min="10" max="180" step="1" value="40"></div>
- <div class="btns" style="margin-top:6px"><button data-l="30">超短距離</button><button data-l="120" class="on">短距離</button><button data-l="600">長距離</button><button data-l="moon">月まで</button></div>
- <p class="help"><span id="lHelp">2点間の距離は 3.00 km（泡の半径の24倍）（加速と減速の間に短い巡航）。</span>到着後は、その視点に到着の光が届くまで時間を残しています。出発前と到着後は泡が止まっていて、時空は平坦です。加速・減速中の計量の時間変化もそのまま積分しています。</p>
+ <div class="btns" style="margin-top:6px"><button data-l="600" class="on">15 km</button><button data-l="4000">100 km</button><button data-l="moon">月まで</button></div>
+ <p class="help"><span id="lHelp">2点間の距離は 15.0 km（泡の半径の120倍）。</span>到着後は、その視点に到着の光が届くまで時間を残しています。出発前と到着後は泡が止まっていて、時空は平坦です。加速・減速中の計量の時間変化もそのまま積分しています。</p>
 
  <h2>視点</h2>
  <div class="btns">
@@ -175,7 +175,7 @@ details p{margin:6px 0}
   <p>色と明るさは、星を黒体放射として温度を g 倍にずらして計算しています（g は振動数比）。輝線星雲は Hα・Hβ・[OIII] の波長そのものをずらし、宇宙背景放射（2.7 K）も入れています。</p>
   <p>超光速で近づいてくる船は、光より先に来るので、到着点の観測者にはぎりぎりまで見えません（出発点に停まっていたころの姿が遠くに見えているだけ）。減速して光速を下回ると、その付近に像が2つ対になって現れ、片方は来た方向へ戻っていくように見えます。</p>
   <p>左上の時空図は、横が位置、縦が時間です。白とオレンジの線が船の世界線（オレンジは超光速の区間）、青・緑・黄色の曲線は、いま出発点・到着点・カメラに届いている光が出た場所と時刻を表します。曲線と世界線の交点（●）が見えている像で、「いま」の線の上の目盛りがその見かけの位置、白い丸が実際の船の位置です。交点が2つ以上あれば、像も同じ数だけ見えます。図をドラッグすると時刻を動かせます。</p>
-  <p>縮尺は1単位＝25 m（船の全長 約105 m、泡の半径125 m）です。地球サイズの惑星が航路の400 km 下に、月サイズの衛星が38万 km 先にあり、どちらも実寸です。この縮尺だと短距離の旅程は3 km、光速の3倍で数μsの移動になります。画面下の縮尺バーは、いま注目している距離での長さの目安です。</p>
+  <p>縮尺は1単位＝25 m（船の全長 約105 m、泡の半径125 m）です。地球サイズの惑星が航路の400 km 下に、月サイズの衛星が38万 km 先にあり、どちらも実寸です。この縮尺だと15 km の旅程は光速の3倍で約17 μs の移動になります。画面下の縮尺バーは、いま注目している距離での長さの目安です。</p>
   <p>地表の画像：地球の昼側は NASA Blue Marble（8192×4096、陸・海色・海氷）、地形の陰影は NASA の地形データ（10800×5400）、雲・海の反射・夜景は Solar System Scope のテクスチャ（CC BY 4.0、three.js のサンプル経由）、月は Clementine のデータから作られた公開ドメインの地図（Jens Meyer 処理、coryg89/MoonDemo 経由）です。出発点の真下は東京、月の航路の到着点はオリエンターレ盆地の上空にしてあります。</p>
   <p>「望遠」をオンにすると、静止観測者のカメラが一番新しい船の像に向き、像がほどよい大きさになるまで視野角を絞ります。到着点から出発点を見ると、ワープ開始前後の船は600離れた点にしか見えないので、この機能で拡大できます。</p>
   <p>露出は自動（目の明順応に相当）。前方の青方偏移で明るくなりすぎるのを抑えています。</p>
@@ -597,7 +597,7 @@ function resize(){
  acc=0;}
 
 /* ---------- journey ---------- */
-let L=120,curP='aSide';const T1=15,R=5;let TAIL=80;
+let L=600,curP='aSide';const T1=15,R=5;let TAIL=80;
 const st={hud:true,lt:0.398,acc:'prop',pm:'auto',route:true,tele:false,ae:true,bg:0,vm:3,dur:40,sig:3,dop:true,wall:false,ship:true,plan:true,play:true,ev:1.5,bl:.18,fov:90,anchor:'A',track:true};
 let T=0;
 const CL=299792458,TU=25/CL;/* seconds per time unit (1 unit = 25 m) */
@@ -628,7 +628,7 @@ const presets={
  bTele:{anchor:'B',mode:'orbit',dist:8,yaw:1.4,pitch:.18,fov:90,tele:true},
  far:{anchor:'far',mode:'orbit',dist:200,yaw:1.5,pitch:.2,fov:50}};
 function applyPreset(k){const p=presets[k];st.anchor=p.anchor;cam.mode=p.mode;curP=k;
- if(k==='far')p.dist=L>1e5?L*.7:L<200?Math.max(45,L*1.3):200;
+ if(k==='far')p.dist=L>1e5?L*.7:Math.min(L*.8,1600);
  if(p.mode==='orbit'){cam.dist=p.dist;cam.yaw=p.yaw;cam.pitch=p.pitch;}else{cam.pos=[...p.pos];cam.fy=p.fy;cam.fp=p.fp;}
  const an=p.anchor==='A'?0:p.anchor==='B'?L:p.anchor==='far'?L/2:L,dB=Math.hypot(an-L,(p.dist||0)+(p.pos?Math.hypot(...p.pos):0));
  const fr=T/P.Ttot;TAIL=Math.max(70,dB+50);P=plan();T=fr*P.Ttot;
@@ -715,7 +715,7 @@ const accSet={near:{acc:'prop',lt:0.398},moon:{acc:'t',lt:2}};
 document.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{const wasM=L>1e5;L=b.dataset.l==='moon'?LMOON:+b.dataset.l;const isM=L>1e5;
  if(wasM!==isM){accSet[wasM?'moon':'near']={acc:st.acc,lt:st.lt};const a=accSet[isM?'moon':'near'];st.acc=a.acc;st.lt=a.lt;$('accm').value=a.acc;$('lt').value=a.lt;}
  document.querySelectorAll('[data-l]').forEach(x=>x.classList.toggle('on',x===b));
- $('lHelp').textContent=L>1e5?`地球の高度400 km から月の上空500 km まで、${fmtL(L)}。光でも約1.3秒かかる距離です。再生の進め方を「自動」にすると、近くで何か起きているときだけゆっくり再生されます。`:`2点間の距離は ${fmtL(L)}（泡の半径の${L/R}倍）${L<=30?'（泡の直径の3倍ほど。巡航せずに加速してすぐ減速）':L<=120?'（加速と減速の間に短い巡航）':''}。`;
+ $('lHelp').textContent=L>1e5?`地球の高度400 km から月の上空500 km まで、${fmtL(L)}。光でも約1.3秒かかる距離です。再生の進め方を「自動」にすると、近くで何か起きているときだけゆっくり再生されます。`:`2点間の距離は ${fmtL(L)}（泡の半径の${L/R}倍）。`;
  const k=curP;applyPreset(k);accInfo();});
 
 /* ---------- controls ---------- */
@@ -758,7 +758,7 @@ cv.addEventListener('pointermove',e=>{
  const k=.0045*st.fov/70;
  if(cam.mode==='orbit'){cam.yaw+=dx*k;cam.pitch=Math.max(-1.5,Math.min(1.5,cam.pitch+dy*k));}
  else{cam.fy+=dx*k;cam.fp=Math.max(-1.55,Math.min(1.55,cam.fp-dy*k));}});
-function zoom(dy){if(cam.mode==='orbit')cam.dist=Math.min(L>1e5?3e7:1500,Math.max(3,cam.dist*Math.exp(dy*.001)));else setFov(Math.min(120,Math.max(1,st.fov+dy*.03)));}
+function zoom(dy){if(cam.mode==='orbit')cam.dist=Math.min(L>1e5?3e7:Math.max(1500,L*1.5),Math.max(3,cam.dist*Math.exp(dy*.001)));else setFov(Math.min(120,Math.max(1,st.fov+dy*.03)));}
 cv.addEventListener('wheel',e=>{e.preventDefault();zoom(e.deltaY);},{passive:false});
 const keys=new Set();
 addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'&&e.target.type!=='range'&&e.target.type!=='checkbox')return;keys.add(e.code);});
