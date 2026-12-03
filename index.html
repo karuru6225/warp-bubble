@@ -62,6 +62,9 @@ summary{cursor:pointer;color:var(--ink);font-size:14px;min-height:32px}
 details p{margin:6px 0}
 .err{position:fixed;inset:0;display:grid;place-items:center;padding:24px;text-align:center;background:#000;color:var(--ink);font-size:15px}
 .err[hidden]{display:none}
+.loading{position:fixed;inset:0;display:grid;place-items:center;text-align:center;color:var(--ink);font-size:16px;background:#000;z-index:5}
+.loading small{color:var(--dim);font-size:13px}
+.loading[hidden]{display:none}
 /* spacetime diagram overlay */
 .std{position:fixed;left:18px;top:66px;width:min(360px,calc(100vw - 36px));background:var(--panel);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:10px;padding:8px 10px 8px}
 .std[hidden]{display:none}
@@ -166,13 +169,19 @@ details p{margin:6px 0}
 </aside>
 <button class="toggle" id="show" aria-label="パネルを開く">計器パネル</button>
 <div class="err" id="err" hidden></div>
+<div class="loading" id="loading">光線追跡のシェーダーを準備しています…<br><small>環境によっては初回に数秒かかります</small></div>
 
 <script id="fs-scene" type="x-shader">#version 300 es
 precision highp float;precision highp int;
-out vec4 o;
+/* compiled twice: TRACE (geodesics -> G-buffer) and SHADE (G-buffer -> colour). Two small programs compile far faster on D3D than one big one */
+#ifdef TRACE
+layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;layout(location=2) out vec4 o2;
+#else
+out vec4 o;uniform highp sampler2D uG0,uG1,uG2;
+#endif
 uniform vec2 uRes,uJit;uniform vec3 uCam;uniform mat3 uRot;uniform float uTan;
-uniform float uR,uSig,uDop,uShip,uPlan,uWall,uTime,uPix,uB1,uB3,uAc,uTa,uVm,uX0,uXc,uX3,uXL,uTick;
-uniform float uBg,uObsB,uRoute;uniform vec4 uPA,uPB;uniform vec3 uSun;uniform sampler2D uPl;
+uniform float uR,uSig,uDop,uShip,uPlan,uWall,uTime,uPix,uB1,uB3,uAc,uTa,uVm,uX0,uXc,uXL,uTick,uA0,uUa,uXa,uD0,uUd,uXd;
+uniform float uBg,uObsB,uRoute,uXs;uniform int uK;uniform vec4 uPA,uPB;uniform vec3 uSun;uniform sampler2D uPl;
 #define SUNS 6000.0
 #define SR 0.0075
 #define PI 3.14159265
@@ -184,7 +193,7 @@ float h13(vec3 p){return h33(p).x;}
 float vn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
  return mix(mix(mix(h13(i),h13(i+vec3(1,0,0)),f.x),mix(h13(i+vec3(0,1,0)),h13(i+vec3(1,1,0)),f.x),f.y),
  mix(mix(h13(i+vec3(0,0,1)),h13(i+vec3(1,0,1)),f.x),mix(h13(i+vec3(0,1,1)),h13(i+vec3(1,1,1)),f.x),f.y),f.z);}
-float fbm(vec3 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+vec3(1.7,9.2,3.1);a*=.5;}return s;}
+float fbm(vec3 p){float a=.5,s=0.;for(int i=0;i<5*uK;i++){s+=a*vn(p);p=p*2.03+vec3(1.7,9.2,3.1);a*=.5;}return s;}
 float gl3(float x,float m,float a,float b){float t=(x-m)/(x<m?a:b);return exp(-.5*t*t);}
 vec3 lineRGB(float l){vec3 X=vec3(1.056*gl3(l,599.8,37.9,31.)+.362*gl3(l,442.,16.,26.7)-.065*gl3(l,501.1,20.4,26.2),
  .821*gl3(l,568.8,46.9,40.5)+.286*gl3(l,530.9,16.3,31.1),1.217*gl3(l,437.,11.8,36.)+.681*gl3(l,459.,26.,13.8));
@@ -204,8 +213,8 @@ vec3 stars(vec3 d,float N,float dens,float fl,float id,float g,float mw){
  vec3 a=abs(d);float f;vec2 uv;
  if(a.x>=a.y&&a.x>=a.z){f=d.x>0.?0.:1.;uv=d.yz/a.x;}else if(a.y>=a.z){f=d.y>0.?2.:3.;uv=d.xz/a.y;}else{f=d.z>0.?4.:5.;uv=d.xy/a.z;}
  vec2 c=floor((uv*.5+.5)*N);vec3 col=vec3(0);float w=uPix*.7;
- for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
-  vec2 cc=c+vec2(i,j);vec3 h=h33(vec3(cc,f+id*8.));
+ for(int m=0;m<9*uK;m++){
+  vec2 cc=c+vec2(m%3-1,m/3-1);vec3 h=h33(vec3(cc,f+id*8.));
   if(h.z>dens*clamp(mw,.35,1.8))continue;
   vec3 sd=normalize(fdir(f,(cc+.1+.8*h.xy)/N*2.-1.));vec3 dd=d-sd;float a2=dot(dd,dd);
   if(a2>16.*w*w)continue;
@@ -232,11 +241,12 @@ vec3 grid(vec3 d,bool chk){
  c+=l*vec3(.18,.2,.24)+eq*vec3(.35,.12,.06);
  float pr=max(uPix*9.,.004);c+=smoothstep(pr,pr*.65,th)*vec3(.05,.25,.1)+smoothstep(pr,pr*.65,PI-th)*vec3(.3,.05,.05);
  return c*(chk?.45:.6);}
+const vec4 SL[4]=vec4[4](vec4(22.,.4,8.,0.),vec4(64.,.25,1.4,1.),vec4(180.,.14,.35,2.),vec4(420.,.07,.1,3.));
 vec3 sky(vec3 d,float g){
  if(uBg>1.5)return grid(d,true);
  float mw;vec3 c=galaxy(d,g,mw);
  if(uBg>.5)c+=grid(d,false);
- c+=stars(d,22.,.4,8.,0.,g,mw);c+=stars(d,64.,.25,1.4,1.,g,mw);c+=stars(d,180.,.14,.35,2.,g,mw);c+=stars(d,420.,.07,.1,3.,g,mw);
+ for(int l=0;l<4*uK;l++){vec4 P=SL[l];c+=stars(d,P.x,P.y,P.z,P.w,g,mw);}
  c+=nebula(d,g);
  c+=SUNS*planck(2.725*g).rgb;
  float sa=length(d-uSun);if(sa<SR){float x=sa/SR;c+=SUNS*(1.-.6*(1.-sqrt(1.-x*x)))*planck(5772.*g).rgb;}
@@ -281,8 +291,8 @@ vec2 map(vec3 p){
  float st=min(sdB(vec3(p.x-.55,qq.x-.95,qq.y),vec3(.035,.62,.022)),sdB(vec3(p.x+.85,qq.x-.95,qq.y),vec3(.035,.62,.022)));
  vec2 r=vec2(hull,1.);if(rr<r.x)r=vec2(rr,2.);if(st<r.x)r=vec2(st,3.);return r;}
 vec3 nrm(vec3 p){vec2 k=vec2(1,-1)*.0015;return normalize(k.xyy*map(p+k.xyy).x+k.yyx*map(p+k.yyx).x+k.yxy*map(p+k.yxy).x+k.xxx*map(p+k.xxx).x);}
-float shadow(vec3 p,vec3 L){float r=1.,s=.01;for(int i=0;i<32;i++){float h=map(p+L*s).x;r=min(r,12.*h/s);s+=clamp(h,.01,.25);if(r<.001||s>5.)break;}return clamp(r,0.,1.);}
-float ao(vec3 p,vec3 n){float o=0.,w=1.;for(int i=1;i<=5;i++){float d=.04*float(i);o+=w*(d-map(p+n*d).x);w*=.6;}return clamp(1.-3.*o,0.,1.);}
+float shadow(vec3 p,vec3 L){float r=1.,s=.01;for(int i=0;i<32*uK;i++){float h=map(p+L*s).x;r=min(r,12.*h/s);s+=clamp(h,.01,.25);if(r<.001||s>5.)break;}return clamp(r,0.,1.);}
+float ao(vec3 p,vec3 n){float o=0.,w=1.;for(int i=1;i<=5*uK;i++){float d=.04*float(i);o+=w*(d-map(p+n*d).x);w*=.6;}return clamp(1.-3.*o,0.,1.);}
 vec3 shipShade(vec3 p,vec3 dir,float m,float g,float vg){
  vec3 n=nrm(p),V=-dir,L=uSun;
  vec3 alb;float rough,metal;vec3 em=vec3(0);
@@ -305,19 +315,21 @@ vec3 shipShade(vec3 p,vec3 dir,float m,float g,float vg){
  vec3 spec=D*F*G/(4.*nl*nv+1e-4),diff=(1.-F)*(1.-metal)*alb/PI;
  float Es=SUNS*PI*SR*SR;vec3 c=(diff+spec)*nl*sh*Es;
  vec2 yz=length(p.yz)>1e-3?normalize(p.yz):vec2(1,0);
- for(int i=0;i<2;i++){vec3 rp=vec3(i==0?.55:-.85,1.55*yz);vec3 tr=rp-p;float dr=length(tr);
+ for(int i=0;i<2*uK;i++){vec3 rp=vec3(i==0?.55:-.85,1.55*yz);vec3 tr=rp-p;float dr=length(tr);
   c+=alb*(1.-metal*.5)*vec3(.35,.5,1.)*glow*.05*max(dot(n,tr/dr),0.)/(dr*dr+.05);}
  float oc=ao(p,n),mw;vec3 env=galaxy(reflect(-V,n),1.,mw)+vec3(.003,.004,.006);
  c+=(F*env*1.5+alb*(1.-metal)*.004)*oc+em;
  return c*dopT(5772.,g);}
 /* ---------- Alcubierre geodesics, time-dependent bubble trajectory, star rest frame ---------- */
 /* t: time relative to the camera's now; x relative to the camera-centred origin (both computed in double on the CPU) */
+/* G(u)=u^3-u^4/2 ; dG = G(u+d)-G(u) expanded so no large numbers cancel */
+float dG(float u,float d){return 3.*u*u*d+3.*u*d*d+d*d*d-.5*(4.*u*u*u*d+6.*u*u*d*d+4.*u*d*d*d+d*d*d*d);}
 vec3 traj(float t){
  float a=t-uB1;if(a<=0.)return vec3(uX0,0,0);
- if(a<uTa){float u=a/uTa;return vec3(uX0+uVm*uTa*(u*u*u-.5*u*u*u*u),uVm*u*u*(3.-2.*u),uVm*6.*u*(1.-u)/uTa);}
+ if(a<uTa){float d=(t-uA0)/uTa,u=uUa+d;return vec3(uXa+uVm*uTa*dG(uUa,d),uVm*u*u*(3.-2.*u),uVm*6.*u*(1.-u)/uTa);}
  float b=t-uB3;
  if(b<0.)return vec3(uXc+uVm*(t-uAc),uVm,0.);
- if(b<uTa){float u=b/uTa;return vec3(uX3+uVm*uTa*(u-(u*u*u-.5*u*u*u*u)),uVm*(1.-u*u*(3.-2.*u)),-uVm*6.*u*(1.-u)/uTa);}
+ if(b<uTa){float d=(t-uD0)/uTa,u=uUd+d;return vec3(uXd+uVm*uTa*(d-dG(uUd,d)),uVm*(1.-u*u*(3.-2.*u)),-uVm*6.*u*(1.-u)/uTa);}
  return vec3(uXL,0,0);}
 float fR(float r){return (tanh(clamp(uSig*(r+uR),-15.,15.))-tanh(clamp(uSig*(r-uR),-15.,15.)))/(2.*tanh(uSig*uR));}
 void der(vec3 x,float t,vec3 q,float qt,out vec3 dx,out float dt,out vec3 dq,out float dw,out float df){
@@ -339,10 +351,10 @@ vec3 route(vec3 o,vec3 n,float smax,float s0){
  float de=min(length(p-vec3(uX0,0,0)),length(p-vec3(uXL,0,0)));a+=4.*exp(-de*de/(20.*w*w));
  if(a<1e-3)return vec3(0);
  vec3 c=mix(vec3(.35,.6,1.),vec3(.4,.95,.6),(u-uX0)/(uXL-uX0));
- c=mix(c,vec3(1.,.62,.36),step(u,traj(0.).x)*.75);
+ c=mix(c,vec3(1.,.62,.36),step(u,uXs)*.75);
  return c*a*.22;}
+#ifdef TRACE
 void main(){
- GN=normalize(vec3(.22,.78,.58));vec3 gc=vec3(1,-.15,.35);GC=normalize(gc-GN*dot(gc,GN));GE=cross(GN,GC);
  vec2 uv=(gl_FragCoord.xy+uJit-.5*uRes)/(.5*uRes.y);
  vec3 rd=normalize(uRot*vec3(uv*uTan,1.));
  vec3 x=uCam,q=rd;float t=0.,K=1.,gO=1.;
@@ -350,7 +362,8 @@ void main(){
  float Rin=uR-4./uSig,Rout=uR+4./uSig;
  vec3 tr=traj(t);float qt=1.-tr.y*fR(length(x-vec3(tr.x,0,0)))*q.x;
  vec3 col=vec3(0),glow=vec3(0);bool done=false;float sA=0.;
- for(int i=0;i<800;i++){
+ int hit=0;vec3 hp=vec3(0),hd=vec3(0);float hg=1.,ha=0.,hb=0.;
+ for(int i=0;i<800*uK;i++){
   tr=traj(t);vec3 rel=x-vec3(tr.x,0,0);float d=length(rel);
   if(d>Rout+.02){
    vec3 n=normalize(q);float g=gD(gO/(qt*K));
@@ -361,9 +374,9 @@ void main(){
    float sp=1e30;if(uPlan>.5)sp=min(hitS(x,n,uPA),hitS(x,n,uPB));
    if(uRoute>.5)glow+=route(x,n,min(smax,sp),sA);
    if(uPlan>.5){float sa=hitS(x,n,uPA),sb=hitS(x,n,uPB);
-    if(min(sa,sb)<smax){col=sa<sb?planet(normalize(x+n*sa-uPA.xyz),n,g,0.):planet(normalize(x+n*sb-uPB.xyz),n,g,2.);done=true;break;}
+    if(min(sa,sb)<smax){vec4 S=sa<sb?uPA:uPB;hit=1;hp=normalize(x+n*min(sa,sb)-S.xyz);hd=n;hg=g;ha=sa<sb?0.:2.;done=true;break;}
     glow+=halo(x,n,smax,uPA,vec3(.25,.45,1.),g);}
-   if(esc){col=sky(n,g);done=true;break;}
+   if(esc){hit=2;hd=n;hg=g;done=true;break;}
    x+=n*tau;t-=tau;sA+=tau;continue;
   }
   if(d<Rin){
@@ -372,26 +385,35 @@ void main(){
    if(uShip>.5){
     float bs=dot(rel,n),cs=dot(rel,rel)-5.6,dsc=bs*bs-cs;
     if(dsc>0.&&-bs+sqrt(dsc)>0.){
-     float s=max(-bs-sqrt(dsc),0.),send=min(-bs+sqrt(dsc),tau);bool hit=false;vec2 h;
-     for(int k=0;k<110;k++){h=map(rel+n*s);if(h.x<.0012*(1.+s)){hit=true;break;}s+=h.x*.9;if(s>send)break;}
-     if(hit){col=shipShade(rel+n*s,n,h.y,gD(gO/(A*K)),traj(t-s).y);done=true;break;}
+     float s=max(-bs-sqrt(dsc),0.),send=min(-bs+sqrt(dsc),tau);bool hs=false;vec2 h;
+     for(int k=0;k<110*uK;k++){h=map(rel+n*s);if(h.x<.0012*(1.+s)){hs=true;break;}s+=h.x*.9;if(s>send)break;}
+     if(hs){hit=3;hp=rel+n*s;hd=n;ha=h.y;hg=gD(gO/(A*K));hb=traj(t-s).y;done=true;break;}
     }
    }
    t-=tau;sA+=tau;vec3 t2=traj(t);x=rel+n*tau+vec3(t2.x,0,0);qt=A-t2.y*fR(Rin+.002)*q.x;continue;
   }
-  vec3 x1,x2,x3,x4,q1,q2,q3,q4;float t1,t2,t3,t4,w1,w2,w3,w4,df;
-  der(x,t,q,qt,x1,t1,q1,w1,df);
-  float h=(.12/uSig)/max(length(x1),.1*length(q));
-  der(x+.5*h*x1,t+.5*h*t1,q+.5*h*q1,qt+.5*h*w1,x2,t2,q2,w2,df);
-  der(x+.5*h*x2,t+.5*h*t2,q+.5*h*q2,qt+.5*h*w2,x3,t3,q3,w3,df);
-  der(x+h*x3,t+h*t3,q+h*q3,qt+h*w3,x4,t4,q4,w4,df);
-  sA+=h*length(x1);x+=h/6.*(x1+2.*x2+2.*x3+x4);t+=h/6.*(t1+2.*t2+2.*t3+t4);q+=h/6.*(q1+2.*q2+2.*q3+q4);qt+=h/6.*(w1+2.*w2+2.*w3+w4);
+  vec3 xx=x,qq=q,sx=vec3(0),sq=vec3(0),kx,kq;float tt=t,ww=qt,st=0.,sw=0.,kt,kw,df,h=0.;
+  for(int k=0;k<4*uK;k++){
+   der(xx,tt,qq,ww,kx,kt,kq,kw,df);
+   if(k==0){h=(.12/uSig)/max(length(kx),.1*length(q));sA+=h*length(kx);}
+   float wk=(k==0||k==3)?1.:2.,c=k<2?.5*h:h;
+   sx+=wk*kx;st+=wk*kt;sq+=wk*kq;sw+=wk*kw;
+   xx=x+c*kx;tt=t+c*kt;qq=q+c*kq;ww=qt+c*kw;}
+  x+=h/6.*sx;t+=h/6.*st;q+=h/6.*sq;qt+=h/6.*sw;
   if(uWall>.5)glow+=vec3(.45,.55,1.)*abs(df)*(.12/uSig)*.03*clamp(tr.y/max(uVm,.01),0.,1.);
   float lq=length(q);if(lq>64.||lq<.015625){q/=lq;qt/=lq;K*=lq;}
  }
- if(!done)col=vec3(0);
- o=vec4(max(col+glow,0.),1.);
+ o0=vec4(hd,float(hit)*100.+clamp(hb,0.,99.));o1=vec4(hp,hg);o2=vec4(glow,ha);
 }
+#else
+void main(){
+ GN=normalize(vec3(.22,.78,.58));vec3 gc=vec3(1,-.15,.35);GC=normalize(gc-GN*dot(gc,GN));GE=cross(GN,GC);
+ ivec2 P=ivec2(gl_FragCoord.xy);vec4 a=texelFetch(uG0,P,0),b=texelFetch(uG1,P,0),c=texelFetch(uG2,P,0);
+ int hit=int(floor(a.w/100.+.001));float hb=a.w-float(hit)*100.;vec3 col=vec3(0);
+ if(hit==1)col=planet(b.xyz,a.xyz,b.w,c.w);else if(hit==2)col=sky(a.xyz,b.w);else if(hit==3)col=shipShade(b.xyz,a.xyz,c.w,b.w,hb);
+ o=vec4(max(col+c.rgb,0.),1.);
+}
+#endif
 </script>
 <script id="fs-down" type="x-shader">#version 300 es
 precision highp float;in vec2 vUv;out vec4 o;uniform sampler2D uT;uniform vec2 uTx;
@@ -425,19 +447,20 @@ if(!gl){fail('このブラウザでは WebGL2 が使えないため表示でき�
 if(!gl.getExtension('EXT_color_buffer_float')&&!gl.getExtension('EXT_color_buffer_half_float')){fail('浮動小数点のレンダーターゲットに対応していないため表示できません。');throw 0;}
 const VS=`#version 300 es
 in vec2 a;out vec2 vUv;void main(){vUv=a*.5+.5;gl_Position=vec4(a,0,1);}`;
-function mk(fsId){
- const p=gl.createProgram();
- for(const [t,src] of [[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,$(fsId).textContent]]){
-  const s=gl.createShader(t);gl.shaderSource(s,src);gl.compileShader(s);
-  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(fsId+': '+gl.getShaderInfoLog(s));
-  gl.attachShader(p,s);}
+/* KHR_parallel_shader_compile: compile in the background and show a notice instead of freezing the page (D3D compiles take seconds) */
+const pcx=gl.getExtension('KHR_parallel_shader_compile');
+function mk(fsId,def){
+ const p=gl.createProgram();let fsrc=$(fsId).textContent;
+ if(def)fsrc=fsrc.replace('\n','\n#define '+def+'\n');
+ const sh=[[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,fsrc]].map(([t,src])=>{const s=gl.createShader(t);gl.shaderSource(s,src);gl.compileShader(s);gl.attachShader(p,s);return s;});
  gl.bindAttribLocation(p,0,'a');gl.linkProgram(p);
- if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));
- const u={};const n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);
- for(let i=0;i<n;i++){const a=gl.getActiveUniform(p,i);u[a.name]=gl.getUniformLocation(p,a.name);}
- return {p,u};}
-let S,D,U,C;
-try{S=mk('fs-scene');D=mk('fs-down');U=mk('fs-up');C=mk('fs-comp');}catch(e){fail('シェーダーの準備に失敗しました：'+e.message);throw e;}
+ return {p,u:{},sh,name:fsId+(def?'/'+def:'')};}
+function finish(o){
+ if(!gl.getProgramParameter(o.p,gl.LINK_STATUS)){const sl=o.sh.map(s=>gl.getShaderInfoLog(s)).filter(Boolean).join(' ');throw new Error(o.name+': '+(sl||gl.getProgramInfoLog(o.p)||'link failed'));}
+ const n=gl.getProgramParameter(o.p,gl.ACTIVE_UNIFORMS);
+ for(let i=0;i<n;i++){const a=gl.getActiveUniform(o.p,i);o.u[a.name]=gl.getUniformLocation(o.p,a.name);}}
+const S=mk('fs-scene','TRACE'),SH=mk('fs-scene','SHADE'),D=mk('fs-down'),U=mk('fs-up'),C=mk('fs-comp'),PROGS=[S,SH,D,U,C];
+let ready=false;
 const vao=gl.createVertexArray();gl.bindVertexArray(vao);
 const vb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vb);
 gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
@@ -464,7 +487,7 @@ function target(w,h){
  for(const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
  const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);
  return {t,f,w,h};}
-let exportRes=null,exporting=false,hdr=null,mips=[],cw=0,chh=0,acc=0,lastKey='';
+let gb=null,exportRes=null,exporting=false,hdr=null,mips=[],cw=0,chh=0,acc=0,lastKey='';
 function resize(){
  const dpr=Math.min(window.devicePixelRatio||1,2);
  const W=exportRes?exportRes.w:Math.max(1,Math.round(innerWidth*dpr)),H=exportRes?exportRes.h:Math.max(1,Math.round(innerHeight*dpr));
@@ -473,6 +496,11 @@ function resize(){
  if(hdr&&hdr.w===w&&hdr.h===h)return;
  [hdr,...mips].forEach(o=>{if(o){gl.deleteTexture(o.t);gl.deleteFramebuffer(o.f);}});
  hdr=target(w,h);mips=[];let mw=w,mh=h;
+ if(gb){gb.t.forEach(t=>gl.deleteTexture(t));gl.deleteFramebuffer(gb.f);}
+ { const ts=[0,1,2].map(()=>{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,w,h,0,gl.RGBA,gl.FLOAT,null);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);return t;});
+   const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);ts.forEach((t,i)=>gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0+i,gl.TEXTURE_2D,t,0));
+   gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1,gl.COLOR_ATTACHMENT2]);gb={t:ts,f}; }
  for(let i=0;i<6;i++){mw=Math.max(1,mw>>1);mh=Math.max(1,mh>>1);mips.push(target(mw,mh));}
  acc=0;}
 
@@ -657,7 +685,13 @@ const simRate=()=>{if(st.pm!=='auto')return P.Ttot/st.dur;
  if(st.anchor==='ship'){const a=T-T1,busy=a<P.Ta+10||(a>P.Ta+P.Tc-10&&a<2*P.Ta+P.Tc+10);return busy?P.Ta/(4*(st.dur/40)):Math.max(P.Ttot/st.dur,P.Ttot/(8*(st.dur/40)));}
  const r=Math.max(autoD,15)/(2.5*(st.dur/40)*Math.max(vApp,1e-3));return Math.min(Math.max(r,2),P.Ttot/8);};
 let lastSTD={xs:0,v:0,cam:null},fovS=90,evS=2,last=performance.now(),fpsT=0,fpsN=0,fps=0,simT=0,aev=2,fc0=0,rb=null;
-function frame(now){const dt=Math.min(.1,(now-last)/1000);last=now;if(!exporting){tick(dt,null);if(rec)compose(cw,chh,recSTD);}requestAnimationFrame(frame);}
+function frame(now){
+ if(!ready){
+  if(!pcx||PROGS.every(o=>gl.getProgramParameter(o.p,pcx.COMPLETION_STATUS_KHR))){
+   try{PROGS.forEach(finish);}catch(e){$('loading').hidden=true;fail('シェーダーの準備に失敗しました：'+e.message);return;}
+   ready=true;$('loading').hidden=true;last=now;}
+  requestAnimationFrame(frame);return;}
+ const dt=Math.min(.1,(now-last)/1000);last=now;if(!exporting){tick(dt,null);if(rec)compose(cw,chh,recSTD);}requestAnimationFrame(frame);}
 function tick(dt,ex){
  fpsT+=dt;fpsN++;if(fpsT>.5){fps=fpsN/fpsT;fpsT=0;fpsN=0;}
  if(cam.mode==='free'&&keys.size){
@@ -713,18 +747,29 @@ function tick(dt,ex){
  $('stat').textContent=(teleOn?`望遠 ${fovS.toFixed(1)}° · `:'')+`${fps.toFixed(0)} fps · ${hdr.w}×${hdr.h}`+(acc>0&&acc<64?` · 静止中のため画質を積み上げ中 ${acc}/64`:acc>=64?' · 積み上げ完了':' · 一時停止すると高画質化');
  const passes=ex?ex.spp:(acc<64?1:0);
  for(let ps=0;ps<passes;ps++){
-  gl.bindFramebuffer(gl.FRAMEBUFFER,hdr.f);gl.viewport(0,0,hdr.w,hdr.h);gl.useProgram(S.p);const u=S.u;
+  const setU=u=>{
   const jit=acc>0?[halton(acc,2)-.5,halton(acc,3)-.5]:[0,0];
   gl.uniform2f(u.uRes,hdr.w,hdr.h);gl.uniform2f(u.uJit,jit[0],jit[1]);
   const O=b.pos[0];gl.uniform3f(u.uCam,0,b.pos[1],b.pos[2]);gl.uniformMatrix3fv(u.uRot,false,b.m);gl.uniform1f(u.uTan,tan);
   gl.uniform1f(u.uR,R);gl.uniform1f(u.uSig,st.sig);
   { const T2=T1+P.Ta,T3=T2+P.Tc,Ac=Math.min(Math.max(T,T2),T3);
     gl.uniform1f(u.uB1,T1-T);gl.uniform1f(u.uB3,T3-T);gl.uniform1f(u.uAc,Ac-T);gl.uniform1f(u.uTa,P.Ta);gl.uniform1f(u.uVm,st.vm);
-    gl.uniform1f(u.uX0,-O);gl.uniform1f(u.uXc,traj(Ac)[0]-O);gl.uniform1f(u.uX3,traj(T3)[0]-O);gl.uniform1f(u.uXL,L-O);gl.uniform1f(u.uTick,L/12); }
+    gl.uniform1f(u.uX0,-O);gl.uniform1f(u.uXc,traj(Ac)[0]-O);gl.uniform1f(u.uXL,L-O);gl.uniform1f(u.uTick,L/12);gl.uniform1f(u.uXs,traj(T)[0]-O);
+    /* anchors inside the accel/decel phases nearest to now, so the shader only adds small offsets */
+    const ua=Math.min(Math.max((T-T1)/P.Ta,0),1),ta=T1+ua*P.Ta,ud=Math.min(Math.max((T-T3)/P.Ta,0),1),td=T3+ud*P.Ta;
+    gl.uniform1f(u.uA0,ta-T);gl.uniform1f(u.uUa,ua);gl.uniform1f(u.uXa,traj(ta)[0]-O);
+    gl.uniform1f(u.uD0,td-T);gl.uniform1f(u.uUd,ud);gl.uniform1f(u.uXd,traj(td)[0]-O); }
   gl.uniform1f(u.uDop,st.dop?1:0);gl.uniform1f(u.uShip,st.ship?1:0);gl.uniform1f(u.uPlan,st.plan?1:0);gl.uniform1f(u.uWall,st.wall?1:0);
-  gl.uniform1f(u.uTime,simT);gl.uniform1f(u.uBg,st.bg);gl.uniform1f(u.uObsB,beta);gl.uniform1f(u.uRoute,st.route?1:0);gl.uniform1f(u.uPix,2*tan/hdr.h);
+  gl.uniform1f(u.uTime,simT);gl.uniform1f(u.uBg,st.bg);gl.uniform1f(u.uObsB,beta);gl.uniform1f(u.uRoute,st.route?1:0);gl.uniform1i(u.uK,1);gl.uniform1f(u.uPix,2*tan/hdr.h);
   gl.uniform4f(u.uPA,PA[0]-O,PA[1],PA[2],PA[3]);const pb=PB();gl.uniform4f(u.uPB,pb[0]-O,pb[1],pb[2],pb[3]);gl.uniform3fv(u.uSun,sunD);
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,plT);gl.uniform1i(u.uPl,0);
+  };
+  /* pass 1: trace geodesics into the G-buffer */
+  gl.bindFramebuffer(gl.FRAMEBUFFER,gb.f);gl.viewport(0,0,hdr.w,hdr.h);gl.disable(gl.BLEND);gl.useProgram(S.p);setU(S.u);quad();
+  /* pass 2: shade from the G-buffer into the (accumulating) HDR target */
+  gl.bindFramebuffer(gl.FRAMEBUFFER,hdr.f);gl.useProgram(SH.p);setU(SH.u);
+  gb.t.forEach((t,i)=>{gl.activeTexture(gl.TEXTURE1+i);gl.bindTexture(gl.TEXTURE_2D,t);});gl.activeTexture(gl.TEXTURE0);
+  gl.uniform1i(SH.u.uG0,1);gl.uniform1i(SH.u.uG1,2);gl.uniform1i(SH.u.uG2,3);
   if(acc>0){gl.enable(gl.BLEND);gl.blendFunc(gl.CONSTANT_ALPHA,gl.ONE_MINUS_CONSTANT_ALPHA);gl.blendColor(0,0,0,1/(acc+1));}else gl.disable(gl.BLEND);
   quad();gl.disable(gl.BLEND);acc++;}
  gl.useProgram(D.p);let src=hdr;
