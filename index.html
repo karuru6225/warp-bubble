@@ -541,7 +541,7 @@ $('stdX').onclick=()=>{$('std').hidden=true;$('stdOn').checked=false;};
 $('stdOn').addEventListener('change',e=>$('std').hidden=!e.target.checked);
 if(innerWidth<700){$('std').hidden=true;$('stdOn').checked=false;}
 let stdMap=null;
-function stdSetT(e){if(!stdMap)return;const r=sc.getBoundingClientRect();T=Math.max(0,Math.min(P.Ttot,stdMap.tOf(e.clientY-r.top)));}
+function stdSetT(e){if(!stdMap)return;const r=sc.getBoundingClientRect();T=Math.max(0,stdMap.tOf(e.clientY-r.top));}
 sc.addEventListener('pointerdown',e=>{sc.setPointerCapture(e.pointerId);stdSetT(e);});
 sc.addEventListener('pointermove',e=>{if(sc.hasPointerCapture(e.pointerId))stdSetT(e);});
 function drawSTD(xs,cam){
@@ -549,7 +549,7 @@ function drawSTD(xs,cam){
  const dpr=Math.min(devicePixelRatio||1,2),W=sc.clientWidth,H=sc.clientHeight;
  if(sc.width!==Math.round(W*dpr)||sc.height!==Math.round(H*dpr)){sc.width=Math.round(W*dpr);sc.height=Math.round(H*dpr);}
  const c=sx;c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,W,H);
- const pl=42,pr=8,pt=8,pb=20,x0=-.1*L,x1=1.1*L,t1=P.Ttot;
+ const pl=42,pr=8,pt=8,pb=20,x0=-.1*L,x1=1.1*L,t1=Math.max(P.Ttot,T*1.06);
  const X=x=>pl+(x-x0)/(x1-x0)*(W-pl-pr),Y=t=>H-pb-t/t1*(H-pt-pb);
  stdMap={tOf:y=>(H-pb-y)/(H-pt-pb)*t1};
  c.font='11px "Zen Kaku Gothic New",system-ui,sans-serif';c.textBaseline='middle';
@@ -598,7 +598,7 @@ function frame(now){
   if(keys.has('KeyW'))ad(fw,sp);if(keys.has('KeyS'))ad(fw,-sp);if(keys.has('KeyD'))ad(rt,sp);if(keys.has('KeyA'))ad(rt,-sp);
   if(keys.has('KeyE'))ad([0,1,0],sp);if(keys.has('KeyQ'))ad([0,1,0],-sp);
   for(let i=0;i<3;i++)cam.pos[i]+=mv[i];}
- if(st.play){T+=dt*P.Ttot/st.dur;simT+=dt;if(T>P.Ttot)T=0;$('tl').value=T/P.Ttot;}
+ if(st.play){T+=dt*P.Ttot/st.dur;simT+=dt;$('tl').value=Math.min(1,T/P.Ttot);}
  const [xs,v]=traj(T);
  $('tlo').textContent='t = '+T.toFixed(1);
  let b=camBasis(xs);const tan=Math.tan(st.fov*Math.PI/360);
