@@ -23,11 +23,15 @@ html,body{margin:0;height:100%;background:#000;color:var(--ink);overflow:hidden;
 .title{position:fixed;left:18px;top:14px;pointer-events:none;text-shadow:0 1px 6px #000}
 .title h1{margin:0;font-size:20px;font-weight:700;letter-spacing:.02em}
 .title p{margin:2px 0 0;color:var(--dim);font-size:13px}
-.hud{position:fixed;left:18px;bottom:16px;pointer-events:none;text-shadow:0 1px 6px #000}
+.hud{position:fixed;left:12px;bottom:12px;pointer-events:none;text-shadow:0 1px 6px #000;background:rgba(6,8,14,.45);border-radius:10px;padding:8px 12px;max-width:min(560px,calc(100vw - 24px))}
 .hud .v{font-size:44px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
 .hud .v small{font-size:18px;color:var(--dim);margin-left:4px}
 .hud .note{color:var(--acc);font-size:13px;margin-top:4px;min-height:1.4em}
 .hud .obs{font-size:13px;max-width:520px;margin-top:6px;color:#dfe5f1}.hud .obs.warn{color:#ffb38a}
+.scale{position:fixed;right:340px;bottom:14px;background:rgba(6,8,14,.45);border-radius:10px;padding:6px 12px;text-align:center;pointer-events:none;text-shadow:0 1px 6px #000;font-size:13px;color:#dfe5f1}
+.scale .bar{height:6px;margin:0 auto 4px;border:2px solid #dfe5f1;border-top:0}
+.scale small{display:block;color:var(--dim);font-size:11.5px}
+@media(max-width:700px){.scale{bottom:auto;top:58px;right:8px}}
 .hud .st{color:var(--dim);font-size:12px}
 .panel{position:fixed;right:12px;top:12px;bottom:12px;width:300px;background:var(--panel);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:12px;padding:14px 16px;overflow-y:auto;transition:transform .25s}
 .panel.hide{transform:translateX(calc(100% + 20px))}
@@ -85,6 +89,7 @@ details p{margin:6px 0}
  <canvas id="stdC" aria-label="船の世界線と、観測者に届く光の時空図"></canvas>
  <div class="std-l"><span><i style="background:#e8ecf4"></i>船（光速未満）</span><span><i style="background:#ff8a5c"></i>船（超光速）</span><span><i style="background:#6fa8ff"></i>出発点に届く光</span><span><i style="background:#6fdc9a"></i>到着点に届く光</span><span><i style="background:#ffd75e"></i>いまのカメラに届く光</span><span>● 見えている像</span></div>
 </div>
+<div class="scale" id="scale"><div class="bar" id="sbar"></div><span id="stext"></span><small>縮尺 1単位＝25 m（船の全長 約105 m）</small></div>
 <div class="hud"><div class="v" id="vread">0.00<small>c</small></div><div class="note" id="note"></div><div class="obs" id="obs"></div><div class="st" id="stat"></div></div>
 
 <aside class="panel" id="panel">
@@ -94,7 +99,7 @@ details p{margin:6px 0}
  <div class="row"><label for="vm">巡航速度</label><output id="vmo"></output><input id="vm" type="range" min="0.2" max="6" step="0.05" value="3"></div>
  <div class="row"><label for="dur">旅程全体の再生時間</label><output id="duro"></output><input id="dur" type="range" min="10" max="180" step="1" value="40"></div>
  <div class="btns" style="margin-top:6px"><button data-l="30">超短距離</button><button data-l="120" class="on">短距離</button><button data-l="600" class="wide">長距離</button></div>
- <p class="help"><span id="lHelp">2点間の距離は泡の半径の24倍（加速と減速の間に短い巡航）。</span>到着後は、その視点に到着の光が届くまで時間を残しています。出発前と到着後は泡が止まっていて、時空は平坦です。加速・減速中の計量の時間変化もそのまま積分しています。</p>
+ <p class="help"><span id="lHelp">2点間の距離は 3.00 km（泡の半径の24倍）（加速と減速の間に短い巡航）。</span>到着後は、その視点に到着の光が届くまで時間を残しています。出発前と到着後は泡が止まっていて、時空は平坦です。加速・減速中の計量の時間変化もそのまま積分しています。</p>
 
  <h2>視点</h2>
  <div class="btns">
@@ -126,7 +131,7 @@ details p{margin:6px 0}
  <label class="chk"><input type="checkbox" id="wall">泡の壁をうっすら可視化</label>
  <label class="chk"><input type="checkbox" id="ship" checked>船を表示</label>
  <label class="chk"><input type="checkbox" id="route" checked>航路を3Dで表示（通過済みはオレンジ）</label>
- <label class="chk"><input type="checkbox" id="plan" checked>出発地と目的地の惑星</label>
+ <label class="chk"><input type="checkbox" id="plan" checked>背景の惑星と衛星（実寸）</label>
 
  <h2>動画の書き出し</h2>
  <div class="sel"><label for="exRes">解像度</label><select id="exRes"><option value="1280x720">1280×720</option><option value="1920x1080" selected>1920×1080</option><option value="2560x1440">2560×1440</option><option value="3840x2160">3840×2160</option></select></div>
@@ -151,6 +156,7 @@ details p{margin:6px 0}
   <p>色と明るさは、星を黒体放射として温度を g 倍にずらして計算しています（g は振動数比）。輝線星雲は Hα・Hβ・[OIII] の波長そのものをずらし、宇宙背景放射（2.7 K）も入れています。</p>
   <p>超光速で近づいてくる船は、光より先に来るので、到着点の観測者にはぎりぎりまで見えません（出発点に停まっていたころの姿が遠くに見えているだけ）。減速して光速を下回ると、その付近に像が2つ対になって現れ、片方は来た方向へ戻っていくように見えます。</p>
   <p>左上の時空図は、横が位置、縦が時間です。白とオレンジの線が船の世界線（オレンジは超光速の区間）、青・緑・黄色の曲線は、いま出発点・到着点・カメラに届いている光が出た場所と時刻を表します。曲線と世界線の交点（●）が見えている像で、「いま」の線の上の目盛りがその見かけの位置、白い丸が実際の船の位置です。交点が2つ以上あれば、像も同じ数だけ見えます。図をドラッグすると時刻を動かせます。</p>
+  <p>縮尺は1単位＝25 m（船の全長 約105 m、泡の半径125 m）です。地球サイズの惑星が航路の400 km 下に、月サイズの衛星が38万 km 先にあり、どちらも実寸です。この縮尺だと短距離の旅程は3 km、光速の3倍で数μsの移動になります。画面下の縮尺バーは、いま注目している距離での長さの目安です。</p>
   <p>「望遠」をオンにすると、静止観測者のカメラが一番新しい船の像に向き、像がほどよい大きさになるまで視野角を絞ります。到着点から出発点を見ると、ワープ開始前後の船は600離れた点にしか見えないので、この機能で拡大できます。</p>
   <p>露出は自動（目の明順応に相当）。前方の青方偏移で明るくなりすぎるのを抑えています。</p>
   <p>簡略化：船体は太陽の方向から直接照らしています。点光源の星はレンズ効果で弧状に引き伸ばされます。泡が静止した観測者を飲み込んだときに引きずられる効果は無視しています。</p>
@@ -236,13 +242,14 @@ vec3 sky(vec3 d,float g){
 vec3 dopT(float T,float g){return planck(T*g).rgb/max(planck(T).rgb,vec3(1e-7));}
 /* ---------- planet (rest frame of the stars) ---------- */
 vec3 planet(vec3 N,vec3 dir,float g,float ty){
- vec3 L=uSun,V=-dir;float an=uTime*.015;
- vec3 P=vec3(cos(an)*N.x-sin(an)*N.z,N.y,sin(an)*N.x+cos(an)*N.z);
- float h=fbm(P*2.2)+.45*fbm(P*6.5+3.)-.2;float land=smoothstep(.5,.53,h);
+ vec3 L=uSun,V=-dir;float an=uTime*.002;
+ vec3 Nt=ty<.5?vec3(N.x,N.y*.362-N.z*.932,N.y*.932+N.z*.362):N;
+ vec3 P=vec3(cos(an)*Nt.x-sin(an)*Nt.z,Nt.y,sin(an)*Nt.x+cos(an)*Nt.z);
+ float h=fbm(P*2.2)+.45*fbm(P*6.5+3.)+.3*fbm(P*22.+5.)+.15*fbm(P*90.+9.)-.4;float land=smoothstep(.5,.53,h);
  float ice=smoothstep(.78,.86,abs(P.y)+.12*fbm(P*8.));
- float dry=smoothstep(.45,.65,fbm(P*3.+9.));
+ float dry=smoothstep(.42,.68,fbm(P*3.+9.)+.2*fbm(P*30.+1.)-.1);
  vec3 alb=mix(vec3(.012,.04,.09),mix(vec3(.05,.11,.035),vec3(.32,.24,.13),dry),land);alb=mix(alb,vec3(.75,.78,.8),ice);
- float cl=smoothstep(.45,.78,fbm(P*4.5+vec3(uTime*.01,0,0)))*.85;
+ float cl=smoothstep(.55,.85,fbm(P*4.5+vec3(uTime*.002,0,0))+.25*fbm(P*24.+2.)+.12*fbm(P*110.+7.)-.17)*.8;
  vec3 atc=vec3(.25,.45,1.);
  if(ty>.5){land=1.;float hh=fbm(P*2.5)+.5*fbm(P*7.+3.);
   alb=mix(vec3(.3,.13,.065),vec3(.55,.36,.2),smoothstep(.4,.85,hh));alb=mix(alb,vec3(.1,.07,.06),smoothstep(.6,.7,fbm(P*5.+1.))*.7);
@@ -313,7 +320,7 @@ void der(vec3 x,float t,vec3 q,float qt,out vec3 dx,out float dt,out vec3 dq,out
  float A=qt+tr.y*f*q.x;vec3 nr=rel/max(r,1e-4);
  dx=vec3(-A*tr.y*f+q.x,q.y,q.z);dt=-A;dq=A*q.x*tr.y*df*nr;dw=A*q.x*(tr.z*f-tr.y*tr.y*df*nr.x);}
 float gD(float x){return uDop>.5?clamp(x,1e-4,1e5):1.;}
-float hitS(vec3 o,vec3 n,vec4 s){vec3 X=o-s.xyz;float b=dot(X,n),c=dot(X,X)-s.w*s.w,d=b*b-c;if(b>0.||d<0.)return 1e30;return -b-sqrt(d);}
+float hitS(vec3 o,vec3 n,vec4 s){vec3 X=(o-s.xyz)/s.w;float b=dot(X,n),c=dot(X,X)-1.,d=b*b-c;if(b>0.||d<0.)return 1e30;return (-b-sqrt(d))*s.w;}
 vec3 halo(vec3 o,vec3 n,float smax,vec4 s,vec3 ac,float g){vec3 X=o-s.xyz;float sc=-dot(X,n);if(sc<0.||sc>smax)return vec3(0);
  vec3 cp=X+n*sc;float dm=length(cp);if(dm<=s.w||dm>s.w*1.06)return vec3(0);float hh=(dm-s.w)/(s.w*.06);
  return ac*.05*SUNS*PI*SR*SR*exp(-hh*4.)*smoothstep(-.25,.3,dot(cp/dm,uSun))*dopT(5772.,g);}
@@ -525,7 +532,7 @@ $('mode').onclick=()=>{
 document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>applyPreset(b.dataset.p));
 document.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{L=+b.dataset.l;
  document.querySelectorAll('[data-l]').forEach(x=>x.classList.toggle('on',x===b));
- $('lHelp').textContent=`2点間の距離は泡の半径の${L/R}倍${L<=30?'（泡の直径の3倍ほど。巡航せずに加速してすぐ減速）':L<=120?'（加速と減速の間に短い巡航）':''}。`;
+ $('lHelp').textContent=`2点間の距離は ${fmtL(L)}（泡の半径の${L/R}倍）${L<=30?'（泡の直径の3倍ほど。巡航せずに加速してすぐ減速）':L<=120?'（加速と減速の間に短い巡航）':''}。`;
  const k=curP;applyPreset(k);});
 
 /* ---------- controls ---------- */
@@ -623,6 +630,11 @@ const halton=(i,b)=>{let f=1,r=0;while(i>0){f/=b;r+=f*(i%b);i=Math.floor(i/b);}r
 const quad=()=>gl.drawArrays(gl.TRIANGLES,0,3);
 const th=x=>Math.tanh(Math.max(-15,Math.min(15,x)));
 const sunD=norm([.35,.6,.72]);
+/* real scale: 1 unit = 25 m (ship ~105 m). Earth-size planet 400 km below the route, Moon-size body 384,400 km away */
+const UM=25,RE=6371e3/UM,HA=400e3/UM,RM=1737e3/UM,DM=384400e3/UM,md=norm([.6,.25,-.75]);
+const PA=[60,-(RE+HA),0,RE],PB=[md[0]*DM,md[1]*DM,md[2]*DM,RM];
+const fmtL=u=>{const m=u*UM;return m<1000?`${Math.round(m)} m`:m<1e6?`${(m/1000).toFixed(m<1e4?2:1)} km`:`${Math.round(m/1000).toLocaleString()} km`;};
+const fmtT=u=>{const ns=u*UM/0.299792458;return ns<1000?`${ns.toFixed(0)} ns`:`${(ns/1000).toFixed(ns<1e4?2:1)} μs`;};
 let lastSTD={xs:0,v:0,cam:null},fovS=90,evS=2,last=performance.now(),fpsT=0,fpsN=0,fps=0,simT=0,aev=2,fc0=0,rb=null;
 function frame(now){const dt=Math.min(.1,(now-last)/1000);last=now;if(!exporting){tick(dt,null);if(rec)compose(cw,chh,recSTD);}requestAnimationFrame(frame);}
 function tick(dt,ex){
@@ -635,7 +647,7 @@ function tick(dt,ex){
   for(let i=0;i<3;i++)cam.pos[i]+=mv[i];}
  if(st.play||ex){T+=dt*P.Ttot/st.dur;simT+=dt;$('tl').value=Math.min(1,T/P.Ttot);}
  const [xs,v]=traj(T);
- $('tlo').textContent='t = '+T.toFixed(1);
+ $('tlo').textContent='t = '+fmtT(T);
  let b=camBasis(xs);
  let roots=[];
  if(st.anchor!=='ship'){const cp=b.pos;roots=images(cp[0],Math.hypot(cp[1],cp[2]),T).map(o=>o.x);
@@ -644,6 +656,9 @@ function tick(dt,ex){
  const fT=teleOn?Math.min(st.fov,Math.max(1.2,2*Math.atan(9/Math.max(dI,1e-3))*180/Math.PI)):st.fov;
  fovS=Math.abs(fT-fovS)<.01?fT:fovS+(fT-fovS)*Math.min(1,dt*3);
  const tan=Math.tan(fovS*Math.PI/360);
+ { const D=st.anchor!=='ship'?dI:(cam.mode==='orbit'?cam.dist:Math.max(1,Math.hypot(...cam.pos)));
+   const ppu=(innerHeight/2)/tan/Math.max(D,1e-3),tgt=110/ppu*UM,e=Math.pow(10,Math.floor(Math.log10(tgt))),nice=[1,2,5,10].map(k=>k*e).filter(v=>v<=tgt*1.6).pop()||e;
+   $('sbar').style.width=Math.round(nice/UM*ppu)+'px';$('stext').textContent=`${nice<1000?nice+' m':nice/1000+' km'}（${fmtL(D)}先での長さ）`; }
  lastSTD={xs,v,cam:st.anchor!=='ship'?b.pos:null};drawSTD(xs,lastSTD.cam);
  /* observer */
  const rc=Math.hypot(b.pos[0]-xs,b.pos[1],b.pos[2]),fc=(th(st.sig*(rc+R))-th(st.sig*(rc-R)))/(2*th(st.sig*R));
@@ -653,8 +668,8 @@ function tick(dt,ex){
   else if(bc<.999){beta=bc;obsTxt=`観測者：泡の外で船と並走中（周りの恒星に対して ${bc.toFixed(2)}c で移動）。`;}
   else{warn=true;obsTxt='この位置で船と並走するには周りの空間に対して光速以上で動く必要があり、不可能です。代わりに、恒星に対して静止した観測者のこの瞬間の像を表示しています。';}}
  else{const dist=Math.hypot(b.pos[0]-xs,b.pos[1],b.pos[2]);
-  const pos=roots.map(x=>x<.5?'出発点':x>L-.5?'到着点':`出発点から ${x.toFixed(0)}`);
-  obsTxt=`観測者：${ANAME[st.anchor]}で恒星に対して静止。実際の船の位置は出発点から ${xs.toFixed(0)}。光が届くまで時間がかかるため、船の像は ${roots.length>1?roots.length+'つ（超光速の物体は像が対になって現れる）：':''}${pos.join('、')}に見えるはず。カメラは一番新しい像を目で追います。`;
+  const pos=roots.map(x=>x<.5?'出発点':x>L-.5?'到着点':`出発点から ${fmtL(x)}`);
+  obsTxt=`観測者：${ANAME[st.anchor]}で恒星に対して静止。実際の船の位置は出発点から ${fmtL(xs)}。光が届くまで時間がかかるため、船の像は ${roots.length>1?roots.length+'つ（超光速の物体は像が対になって現れる）：':''}${pos.join('、')}に見えるはず。カメラは一番新しい像を目で追います。`;
   if(fc>.02){obsTxt=`観測者：${ANAME[st.anchor]}で恒星に対して静止。いま泡が観測者の上を通過中（引きずられる効果は無視）。`;}}
  $('obs').textContent=obsTxt;$('obs').classList.toggle('warn',warn);
  $('vread').innerHTML=v.toFixed(2)+'<small>c</small>';
@@ -672,7 +687,7 @@ function tick(dt,ex){
   gl.uniform1f(u.uT,T);gl.uniform1f(u.uT1,T1);gl.uniform1f(u.uTa,P.Ta);gl.uniform1f(u.uTc,P.Tc);gl.uniform1f(u.uVm,st.vm);gl.uniform1f(u.uL,L);
   gl.uniform1f(u.uDop,st.dop?1:0);gl.uniform1f(u.uShip,st.ship?1:0);gl.uniform1f(u.uPlan,st.plan?1:0);gl.uniform1f(u.uWall,st.wall?1:0);
   gl.uniform1f(u.uTime,simT);gl.uniform1f(u.uBg,st.bg);gl.uniform1f(u.uObsB,beta);gl.uniform1f(u.uRoute,st.route?1:0);gl.uniform1f(u.uPix,2*tan/hdr.h);
-  gl.uniform4f(u.uPA,-30,-25,-90,28);gl.uniform4f(u.uPB,L+40,-20,-80,22);gl.uniform3fv(u.uSun,sunD);
+  gl.uniform4f(u.uPA,...PA);gl.uniform4f(u.uPB,...PB);gl.uniform3fv(u.uSun,sunD);
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,plT);gl.uniform1i(u.uPl,0);
   if(acc>0){gl.enable(gl.BLEND);gl.blendFunc(gl.CONSTANT_ALPHA,gl.ONE_MINUS_CONSTANT_ALPHA);gl.blendColor(0,0,0,1/(acc+1));}else gl.disable(gl.BLEND);
   quad();gl.disable(gl.BLEND);acc++;}
@@ -703,7 +718,7 @@ function compose(w,h,withSTD){
  cx.fillStyle='rgba(8,10,16,.74)';cx.strokeStyle='rgba(160,180,230,.25)';cx.lineWidth=1*k;
  cx.beginPath();cx.roundRect(x0,y0,pw,ph,10*k);cx.fill();cx.stroke();
  cx.fillStyle='#e8ecf4';cx.font=`${14*k}px "Zen Kaku Gothic New",system-ui,sans-serif`;cx.textBaseline='middle';cx.textAlign='left';
- cx.fillText(`時空図（横：位置、縦：時間）  t = ${T.toFixed(1)}   v = ${lastSTD.v.toFixed(2)}c`,x0+pad,y0+pad+4*k);
+ cx.fillText(`時空図（横：位置、縦：時間）  t = ${fmtT(T)}   v = ${lastSTD.v.toFixed(2)}c`,x0+pad,y0+pad+4*k);
  const s=k*2;if(dc.width!==Math.round(LW*s)||dc.height!==Math.round(LH*s)){dc.width=Math.round(LW*s);dc.height=Math.round(LH*s);}
  drawSTD(lastSTD.xs,lastSTD.cam,{ctx:dcx,W:LW,H:LH,s});
  cx.drawImage(dc,x0+10*k,y0+30*k,LW*k,LH*k);
