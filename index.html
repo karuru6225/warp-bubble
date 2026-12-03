@@ -166,6 +166,7 @@ details p{margin:6px 0}
   <p>超光速で近づいてくる船は、光より先に来るので、到着点の観測者にはぎりぎりまで見えません（出発点に停まっていたころの姿が遠くに見えているだけ）。減速して光速を下回ると、その付近に像が2つ対になって現れ、片方は来た方向へ戻っていくように見えます。</p>
   <p>左上の時空図は、横が位置、縦が時間です。白とオレンジの線が船の世界線（オレンジは超光速の区間）、青・緑・黄色の曲線は、いま出発点・到着点・カメラに届いている光が出た場所と時刻を表します。曲線と世界線の交点（●）が見えている像で、「いま」の線の上の目盛りがその見かけの位置、白い丸が実際の船の位置です。交点が2つ以上あれば、像も同じ数だけ見えます。図をドラッグすると時刻を動かせます。</p>
   <p>縮尺は1単位＝25 m（船の全長 約105 m、泡の半径125 m）です。地球サイズの惑星が航路の400 km 下に、月サイズの衛星が38万 km 先にあり、どちらも実寸です。この縮尺だと短距離の旅程は3 km、光速の3倍で数μsの移動になります。画面下の縮尺バーは、いま注目している距離での長さの目安です。</p>
+  <p>地表の画像：地球の昼側は NASA Blue Marble Next Generation（NASA Earth Observatory）、雲・海の反射・夜景は Solar System Scope のテクスチャ（CC BY 4.0、three.js のサンプル経由）、月は Clementine のデータから作られた公開ドメインの地図（Jens Meyer 処理、coryg89/MoonDemo 経由）です。出発点の真下は東京、月の航路の到着点はオリエンターレ盆地の上空にしてあります。</p>
   <p>「望遠」をオンにすると、静止観測者のカメラが一番新しい船の像に向き、像がほどよい大きさになるまで視野角を絞ります。到着点から出発点を見ると、ワープ開始前後の船は600離れた点にしか見えないので、この機能で拡大できます。</p>
   <p>露出は自動（目の明順応に相当）。前方の青方偏移で明るくなりすぎるのを抑えています。</p>
   <p>簡略化：船体は太陽の方向から直接照らしています。点光源の星はレンズ効果で弧状に引き伸ばされます。泡が静止した観測者を飲み込んだときに引きずられる効果は無視しています。</p>
@@ -186,6 +187,9 @@ out vec4 o;uniform highp sampler2D uG0,uG1,uG2;
 uniform vec2 uRes,uJit;uniform vec3 uCam;uniform mat3 uRot;uniform float uTan;
 uniform float uR,uSig,uDop,uShip,uPlan,uWall,uTime,uPix,uB1,uB3,uAc,uTa,uVm,uX0,uXc,uXL,uTick,uA0,uUa,uXa,uD0,uUd,uXd;
 uniform float uBg,uObsB,uRoute,uXs;uniform int uK;uniform vec4 uPA,uPB;uniform vec3 uSun;uniform sampler2D uPl;
+#ifndef TRACE
+uniform sampler2D uEDay,uENight,uEPack,uMCol,uMNrm;uniform float uTexE,uTexM;uniform mat3 uMA,uMB;
+#endif
 #define SUNS 6000.0
 #define SR 0.0075
 #define PI 3.14159265
@@ -260,7 +264,38 @@ vec3 sky(vec3 d,float g){
  return c;}
 vec3 dopT(float T,float g){return planck(T*g).rgb/max(planck(T).rgb,vec3(1e-7));}
 /* ---------- planet (rest frame of the stars) ---------- */
+#ifndef TRACE
+/* map textures (equirectangular, north up). E = body-fixed direction (x: lon 0, y: north, z: lon 90W); UV + gradients come from main() so mip selection is valid */
+vec3 GEb;vec2 GUV,GDX,GDY;
+vec4 tx(sampler2D s){return textureGrad(s,GUV,GDX,GDY);}
+vec3 planetTex(vec3 N,vec3 dir,float g,float ty){
+ vec3 L=uSun,V=-dir;float Es=SUNS*PI*SR*SR;vec3 E=GEb;
+ float nl=dot(N,L),nv=max(dot(N,V),0.),term=smoothstep(-.08,.12,nl),mu=max(nv,.03);
+ if(ty>1.5){ /* Moon: albedo + tangent-space normal map, Lommel-Seeliger-ish reflectance */
+  float a=pow(tx(uMCol).r,2.2)*.34;vec3 alb=a*vec3(1.,.97,.92);
+  vec2 nm=tx(uMNrm).rg*2.-1.;vec3 ea=normalize(vec3(E.z,0.,-E.x)+1e-6),no=cross(E,ea);
+  vec3 Eb=normalize(E+.55*(nm.x*ea+nm.y*no));
+  mat3 Mi=transpose(uMB);vec3 Nb=Mi*Eb;
+  float l=max(dot(Nb,L),0.)*term,ls=2.*l/(l+mu+1e-4);
+  float sh=mix(ls,l*2.,.25);
+  return alb*sh/PI*Es*dopT(5772.,g);}
+ /* Earth: Blue Marble day map, clouds / water mask, city lights, sun glint, aerial haze */
+ vec3 day=tx(uEDay).rgb;vec4 pk=tx(uEPack);float water=1.-smoothstep(.04,.2,pk.g),cl=smoothstep(.08,.85,pk.b);
+ vec3 alb=day*mix(1.,.75,water);
+ alb*=mix(1.,.7+.6*fbm(E*2600.),(1.-water)*(1.-cl)*.6);
+ alb=mix(alb,vec3(.8),cl*.92);
+ float dif=max(nl,0.);
+ vec3 H=normalize(L+V);float spec=water*(1.-cl)*pow(max(dot(N,H),0.),400.)*3.*term;
+ float ext=exp(-.1/mu);vec3 ray=vec3(.06,.14,.38);
+ vec3 rad=(alb*dif/PI*ext+spec*.04*ext+ray*(1.-ext)*clamp(nl+.2,0.,1.)*.35)*Es;
+ vec3 night=tx(uENight).rgb;float dark=1.-smoothstep(-.15,.02,nl);
+ vec3 city=pow(max(night-.025,0.),vec3(1.4))*(1.-cl*.8)*dark*.06;
+ return rad*dopT(5772.,g)+city*dopT(2700.,g);}
+#endif
 vec3 planet(vec3 N,vec3 dir,float g,float ty){
+#ifndef TRACE
+ if(ty>1.5?uTexM>.5:uTexE>.5)return planetTex(N,dir,g,ty);
+#endif
  vec3 L=uSun,V=-dir;float an=uTime*.002;
  vec3 Nt=ty<.5?vec3(N.x,N.y*.362-N.z*.932,N.y*.932+N.z*.362):N;
  vec3 P=vec3(cos(an)*Nt.x-sin(an)*Nt.z,Nt.y,sin(an)*Nt.x+cos(an)*Nt.z);
@@ -417,6 +452,10 @@ void main(){
  GN=normalize(vec3(.22,.78,.58));vec3 gc=vec3(1,-.15,.35);GC=normalize(gc-GN*dot(gc,GN));GE=cross(GN,GC);
  ivec2 P=ivec2(gl_FragCoord.xy);vec4 a=texelFetch(uG0,P,0),b=texelFetch(uG1,P,0),c=texelFetch(uG2,P,0);
  int hit=int(floor(a.w/100.+.001));float hb=a.w-float(hit)*100.;vec3 col=vec3(0);
+ /* texture coordinates for planets, computed in uniform control flow so derivatives are defined */
+ GEb=normalize((c.w>1.?uMB:uMA)*b.xyz+1e-9);GUV=vec2(atan(-GEb.z,GEb.x)/(2.*PI)+.5,acos(clamp(GEb.y,-1.,1.))/PI);
+ GDX=dFdx(GUV);GDY=dFdy(GUV);GDX.x-=round(GDX.x);GDY.x-=round(GDY.x);
+ if(hit!=1||length(GDX)+length(GDY)>.05){GDX=vec2(0);GDY=vec2(0);}
  if(hit==1)col=planet(b.xyz,a.xyz,b.w,c.w);else if(hit==2)col=sky(a.xyz,b.w);else if(hit==3)col=shipShade(b.xyz,a.xyz,c.w,b.w,hb);
  o=vec4(max(col+c.rgb,0.),1.);
 }
@@ -466,6 +505,31 @@ function finish(o){
  if(!gl.getProgramParameter(o.p,gl.LINK_STATUS)){const sl=o.sh.map(s=>gl.getShaderInfoLog(s)).filter(Boolean).join(' ');throw new Error(o.name+': '+(sl||gl.getProgramInfoLog(o.p)||'link failed'));}
  const n=gl.getProgramParameter(o.p,gl.ACTIVE_UNIFORMS);
  for(let i=0;i<n;i++){const a=gl.getActiveUniform(o.p,i);o.u[a.name]=gl.getUniformLocation(o.p,a.name);}}
+/* planet map textures (loaded in the background; procedural surfaces until they arrive) */
+const TX={},texReady={e:0,m:0},anisoX=gl.getExtension('EXT_texture_filter_anisotropic');
+function loadTex(key,url,ifmt,fmt,done){const im=new Image();im.onload=()=>{
+  const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
+  let src=im;const mx=gl.getParameter(gl.MAX_TEXTURE_SIZE);
+  if(im.width>mx){const c=document.createElement('canvas');c.width=mx;c.height=mx/2;c.getContext('2d').drawImage(im,0,0,mx,mx/2);src=c;}
+  gl.texImage2D(gl.TEXTURE_2D,0,ifmt,fmt,gl.UNSIGNED_BYTE,src);gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  if(anisoX)gl.texParameterf(gl.TEXTURE_2D,anisoX.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(8,gl.getParameter(anisoX.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+  TX[key]=t;done();};im.src=url;}
+{const ce=()=>{if(TX.eDay&&TX.eNight&&TX.ePack)texReady.e=1;},cm=()=>{if(TX.mCol&&TX.mNrm)texReady.m=1;};
+ loadTex('eDay','tex/earth_day.jpg',gl.SRGB8_ALPHA8,gl.RGBA,ce);loadTex('ePack','tex/earth_pack.jpg',gl.RGBA8,gl.RGBA,ce);loadTex('eNight','tex/earth_night.jpg',gl.SRGB8_ALPHA8,gl.RGBA,ce);
+ loadTex('mCol','tex/moon_albedo.jpg',gl.R8,gl.RED,cm);loadTex('mNrm','tex/moon_normal.jpg',gl.RG8,gl.RG,cm);}
+/* body-fixed frames: map local directions onto (lat, lon) so real places sit under the route.
+   body coords: x = lon 0, y = north pole, z = lon 90°W (right-handed) */
+const geo=(la,lo)=>{la*=Math.PI/180;lo*=Math.PI/180;return [Math.cos(la)*Math.cos(lo),Math.sin(la),-Math.cos(la)*Math.sin(lo)];};
+const geoE=lo=>{lo*=Math.PI/180;return [-Math.sin(lo),0,-Math.cos(lo)];};
+function bodyFrame(l1,l2,e1,e2){const dt3=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],on=(a,b)=>{const d=dt3(a,b);return norm([b[0]-d*a[0],b[1]-d*a[1],b[2]-d*a[2]]);};
+ l1=norm(l1);e1=norm(e1);l2=on(l1,l2);e2=on(e1,e2);const l3=cross(l1,l2),e3=cross(e1,e2),M=[];
+ for(let c=0;c<3;c++)for(let r=0;r<3;r++)M.push(e1[r]*l1[c]+e2[r]*l2[c]+e3[r]*l3[c]);return M;}
+let MA_=null,MBroute=null,MBsky=null;
+function frames(){ MA_=bodyFrame([0,1,0],[1,0,0],geo(35.68,139.77),geoE(139.77)); /* Tokyo right below the start, route heading east */
+ MBroute=bodyFrame([0,1,0],[-1,0,0],geo(-19.4,-94.7),[1,0,0]); /* moon route: arrive above Mare Orientale, near side facing Earth */
+ MBsky=bodyFrame(md.map(v=>-v),[0,1,0],[1,0,0],[0,1,0]);}
 const S=mk('fs-scene','TRACE'),SH=mk('fs-scene','SHADE'),D=mk('fs-down'),U=mk('fs-up'),C=mk('fs-comp'),PROGS=[S,SH,D,U,C];
 let ready=false;
 const vao=gl.createVertexArray();gl.bindVertexArray(vao);
@@ -773,7 +837,7 @@ function tick(dt,ex){
  $('obs').textContent=obsTxt;$('obs').classList.toggle('warn',warn);
  $('vread').innerHTML=v.toFixed(2)+'<small>c</small>';
  $('note').textContent=phase(T)+(v>1?' · 超光速':'');
- const keyNow=JSON.stringify([st.route,fovS,T,st.vm,beta,st.bg,b.pos,b.m,st.sig,st.dop,st.wall,st.ship,st.plan,st.fov,hdr.w,hdr.h]);
+ const keyNow=JSON.stringify([texReady.e,texReady.m,st.route,fovS,T,st.vm,beta,st.bg,b.pos,b.m,st.sig,st.dop,st.wall,st.ship,st.plan,st.fov,hdr.w,hdr.h]);
  if(keyNow!==lastKey||ex){acc=0;lastKey=keyNow;}
  $('stat').textContent=(teleOn?`望遠 ${teleQ>=1?teleQ.toFixed(0):String(+teleQ.toPrecision(1))}° · `:'')+`${fps.toFixed(0)} fps · ${hdr.w}×${hdr.h}`+(acc>0&&acc<64?` · 静止中のため画質を積み上げ中 ${acc}/64`:acc>=64?' · 積み上げ完了':' · 一時停止すると高画質化');
  const passes=ex?ex.spp:(acc<64?1:0);
@@ -794,6 +858,11 @@ function tick(dt,ex){
   gl.uniform1f(u.uTime,simT);gl.uniform1f(u.uBg,st.bg);gl.uniform1f(u.uObsB,beta);gl.uniform1f(u.uRoute,st.route?1:0);gl.uniform1i(u.uK,1);gl.uniform1f(u.uPix,2*tan/hdr.h);
   gl.uniform4f(u.uPA,PA[0]-O,PA[1],PA[2],PA[3]);const pb=PB();gl.uniform4f(u.uPB,pb[0]-O,pb[1],pb[2],pb[3]);gl.uniform3fv(u.uSun,sunD);
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,plT);gl.uniform1i(u.uPl,0);
+  if(u.uMA){if(!MA_)frames();
+   gl.uniformMatrix3fv(u.uMA,false,MA_);gl.uniformMatrix3fv(u.uMB,false,L>1e5?MBroute:MBsky);
+   gl.uniform1f(u.uTexE,texReady.e);gl.uniform1f(u.uTexM,texReady.m);
+   [['eDay','uEDay'],['eNight','uENight'],['ePack','uEPack'],['mCol','uMCol'],['mNrm','uMNrm']].forEach(([k,n],i)=>{gl.activeTexture(gl.TEXTURE8+i);gl.bindTexture(gl.TEXTURE_2D,TX[k]||null);gl.uniform1i(u[n],8+i);});
+   gl.activeTexture(gl.TEXTURE0);}
   };
   /* pass 1: trace geodesics into the G-buffer */
   gl.bindFramebuffer(gl.FRAMEBUFFER,gb.f);gl.viewport(0,0,hdr.w,hdr.h);gl.disable(gl.BLEND);gl.useProgram(S.p);setU(S.u);quad();
